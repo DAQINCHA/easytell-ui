@@ -60,6 +60,11 @@ iconutil -c icns "$icons" -o "$resources/AppIcon.icns"
 
 codesign --force --sign - "$bundle"
 mkdir -p build
-ditto "$bundle" "build/$app"
-codesign --verify --strict "build/$app"
-echo "已生成 shells/swift/build/$app"
+output="build/$app"
+ditto "$bundle" "$output"
+
+# ditto 合并到已有目录时会保留旧属性。只清理成品中影响签名校验的两项，不跟随符号链接。
+xattr -drs com.apple.ResourceFork "$output"
+xattr -drs com.apple.FinderInfo "$output"
+codesign --verify --strict "$output"
+echo "已生成 shells/swift/$output"
