@@ -538,7 +538,7 @@ async function uploadAttachment(item, draftId) {
     const title = uploadName(result?.path);
     if (!response.ok || !title) {
       const message = response.status === 404
-        ? '当前服务不支持上传，请重启 Easy Baton 后刷新页面。'
+        ? '当前服务不支持上传，请重启 EasyTell UI 后刷新页面。'
         : `上传失败（HTTP ${response.status}）`;
       throw new Error(result?.error || message);
     }

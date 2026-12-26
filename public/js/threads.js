@@ -233,7 +233,7 @@ export function renderThreadTitle() {
   const label = $('#threadTitle'), button = $('#regenerateTitle');
   const display = pending ? '正在生成标题…' : title;
   if (label.textContent !== display) label.textContent = display;
-  const tab = (thread ? title + ' · ' : '') + 'Easy Baton · ' + state.config.agent.name;
+  const tab = (thread ? title + ' · ' : '') + 'EasyTell UI · ' + state.config.agent.name;
   if (document.title !== tab) document.title = tab;
   const hasMessages = thread?.preview?.trim() || state.items.size || thread?.turns?.some(turn =>
     turn.items?.some(item => item.type === 'userMessage' || item.type === 'agentMessage'));
@@ -835,7 +835,7 @@ function showEmpty() {
   const root = $('#conversation');
   if (root.querySelector('[data-notice=pending]') && root.getAttribute('aria-busy') === 'true') return;
   const project = state.projectless ? null : (state.workspaceContext?.project || $('#projectName').textContent?.trim());
-  root.innerHTML = `<div class="empty-state" id="emptyState">${brandMark('empty-baton-mark')}<h1>${project ? `我能为 ${escapeHtml(project)} 做些什么？`: '我能帮你做些什么？'}</h1></div>`
+  root.innerHTML = `<div class="empty-state" id="emptyState">${brandMark('empty-brand-mark')}<h1>${project ? `我能为 ${escapeHtml(project)} 做些什么？`: '我能帮你做些什么？'}</h1></div>`
 }
 
 export {

@@ -1,11 +1,11 @@
-# Easy Baton 运行维护指南
+# EasyTell UI 运行维护指南
 
 ## 已有常驻服务
 
-管理员入口默认使用端口 **8899**，团队入口默认使用端口 **8900**。先核对运行状态，避免在同一个数据目录再启动一份服务。
+管理员入口默认使用端口 **8899**，团队入口默认使用端口 **8900**。先核对运行状态，避免在同一个数据目录再启动一份服务。下例以 `easytell-ui.service` 为名。沿用旧服务的机器请用原来的 `easy-baton.service`。
 
 ```sh
-systemctl --user show easy-baton.service -p ActiveState -p UnitFileState -p WorkingDirectory -p FragmentPath
+systemctl --user show easytell-ui.service -p ActiveState -p UnitFileState -p WorkingDirectory -p FragmentPath
 loginctl show-user "$USER" -p Linger
 ss -ltn 'sport = :8899 or sport = :8900'
 curl --noproxy '*' -fsS 'http://127.0.0.1:8899/api/health?agent=codex'
@@ -14,7 +14,7 @@ curl --noproxy '*' -fsS 'http://127.0.0.1:8899/api/health?agent=pi'
 
 正常常驻应显示 `active`、`enabled` 和 `Linger=yes`。团队开关关闭后，团队端口应停止监听。健康接口返回的 `agent` 应与所选入口一致。首次打开网页前 CLI 可能尚未连接，健康接口本身不会启动 CLI。
 
-本机的用户服务链接指向项目里的 `easy-baton.service`。该文件保存本机路径和监听地址，已排除在 Git 之外。不要移动服务目录或用其他机器的文件覆盖它。此单元要求默认数据目录中已有 `login.json` 或 `codex/login.json`。恢复到新位置时同时核对启动条件、工作目录、Node 路径和数据目录。
+服务配置包含本机路径和监听地址，不随仓库分发。项目根目录的 `easytell-ui.service` 和 `easy-baton.service` 都已排除在 Git 之外。旧服务的启动条件要求默认数据目录中已有 `login.json` 或 `codex/login.json`。恢复到新位置时同时核对服务链接、启动条件、工作目录、Node 路径和数据目录。
 
 ## 在新机器上安装
 
@@ -23,13 +23,13 @@ curl --noproxy '*' -fsS 'http://127.0.0.1:8899/api/health?agent=pi'
 3. 准备开放网络时，先在受控环境设置管理员密码。下例适用于支持 `127.0.0.2` 的 Linux 主机，需在服务器本机操作，确保没有其它实例使用这份数据，且端口空闲。
 
 ```sh
-env -u BATON_LISTEN BATON_HOST=127.0.0.2 BATON_SETUP_HOST=127.0.0.2 node server.js
+env -u EASYTELL_LISTEN EASYTELL_HOST=127.0.0.2 EASYTELL_SETUP_HOST=127.0.0.2 node server.js
 ```
 
-在该主机打开 `http://127.0.0.2:8899/`，设置 12 至 256 个字符的密码。已有密码时会显示登录页。完成后按 Ctrl+C 停止初始化实例。无本机浏览器时，可由管理员通过受保护的进程环境预设 `BATON_PASSWORD`。预设密码不会自动生成登录文件，不要把密码放入启动命令、服务文件或仓库。
+在该主机打开 `http://127.0.0.2:8899/`，设置 12 至 256 个字符的密码。已有密码时会显示登录页。完成后按 Ctrl+C 停止初始化实例。无本机浏览器时，可由管理员通过受保护的进程环境预设 `EASYTELL_PASSWORD`。预设密码不会自动生成登录文件，不要把密码放入启动命令、服务文件或仓库。
 
-4. 需要局域网或 Tailscale 时，将 `BATON_LISTEN` 设为服务器实际拥有的地址及允许来源的前缀长度。多个地址用逗号分隔，确认后再开放。同一入口下的所有 Agent 共用一个端口。普通 HTTP 本身不加密传输，请限制访问网络。
-5. 使用 systemd 用户服务时，给 `WorkingDirectory` 配置项目目录，`ExecStart` 使用完整的 Node 路径及 `server.js`，`PATH` 包含所选 CLI。按需设置 `BATON_AGENT`、`BATON_LISTEN`、`BATON_DATA_DIR` 和工作区范围。服务可配置失败重试，随 `default.target` 启动。确认管理员凭据就绪、没有重复实例后，再由有权限的管理员启用该用户服务和用户常驻功能。用本页开头的命令核对运行状态。
+4. 需要局域网或 Tailscale 时，将 `EASYTELL_LISTEN` 设为服务器实际拥有的地址及允许来源的前缀长度。多个地址用逗号分隔，确认后再开放。同一入口下的所有 Agent 共用一个端口。普通 HTTP 本身不加密传输，请限制访问网络。
+5. 使用 systemd 用户服务时，给 `WorkingDirectory` 配置项目目录，`ExecStart` 使用完整的 Node 路径及 `server.js`，`PATH` 包含所选 CLI。按需设置 `EASYTELL_AGENT`、`EASYTELL_LISTEN`、`EASYTELL_DATA_DIR` 和工作区范围。服务可配置失败重试，随 `default.target` 启动。确认管理员凭据就绪、没有重复实例后，再由有权限的管理员启用该用户服务和用户常驻功能。用本页开头的命令核对运行状态。
 
 ## 权限核对
 
@@ -43,7 +43,7 @@ env -u BATON_LISTEN BATON_HOST=127.0.0.2 BATON_SETUP_HOST=127.0.0.2 node server.
 
 **团队成员使用同一个团队身份。** 同一工作区的项目文件由两个 Agent 和成员共享。管理端的浏览范围包括用户主目录、初始工作区和附加目录，文件预览还可使用临时目录。网页的目录限制不能限制所有命令。Pi 和完全访问模式的 Codex 仍可按服务账号的系统权限操作文件，成员也会共用额度和任务模板。仅向可信成员开放。
 
-验证撤权、改密码和切换目录请使用隔离实例。分开设置端口、`BATON_DATA_DIR`、`CODEX_HOME`、Pi 的配置与会话目录，使用单独的浏览器环境。先创建专用的 Codex 主目录。不能让演练实例和正式服务共写一个原生会话库。
+验证撤权、改密码和切换目录请使用隔离实例。分开设置端口、`EASYTELL_DATA_DIR`、`CODEX_HOME`、Pi 的配置与会话目录，使用单独的浏览器环境。先创建专用的 Codex 主目录。不能让演练实例和正式服务共写一个原生会话库。
 
 ## 备份与恢复
 
@@ -61,7 +61,7 @@ env -u BATON_LISTEN BATON_HOST=127.0.0.2 BATON_SETUP_HOST=127.0.0.2 node server.
 
 ### 创建并校验
 
-在项目目录执行。若服务自定义了 `BATON_DATA_DIR`，命令行也要指定同一个目录。先运行 `npm run backup -- plan` 查看业务文件数和大小。它只统计，不写入。
+在项目目录执行。若服务自定义了 `EASYTELL_DATA_DIR`，命令行也要指定同一个目录。先运行 `npm run backup -- plan` 查看业务文件数和大小。它只统计，不写入。
 
 正式备份前等两个 Agent、团队和原生终端没有运行中、待审批或排队任务，再暂停写入。建议在维护窗口停服后，把网页数据与原生库做同一时间点的备份。使用现有的受保护存储，避开网页目录、共享工作区和其他代码仓库。下列命令中的目录变量需要按实际存储位置设置。
 

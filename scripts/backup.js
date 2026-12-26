@@ -1,4 +1,4 @@
-// 手动备份 Easy Baton 的网页数据。原生 CLI 会话库和凭据不在复制范围内。
+// 手动备份 EasyTell UI 的网页数据。原生 CLI 会话库和凭据不在复制范围内。
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import {
@@ -10,9 +10,10 @@ import { pipeline } from "node:stream/promises";
 import { engines } from "../lib/agents/registry.js";
 import { inside, privatePath } from "../lib/folder-service.js";
 import { createTeamAccess } from "../lib/team-access.js";
+import { setting } from "../lib/environment.js";
 
 const project = resolve(import.meta.dirname, "..");
-const source = resolve(process.env.BATON_DATA_DIR || join(project, "data"));
+const source = resolve(setting("DATA_DIR") || join(project, "data"));
 const format = "easy-baton-web-1";
 const byName = (a,b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
 process.umask(0o077);
@@ -110,12 +111,12 @@ async function main([action, dir, target, ...extra]) {
   if (action === "create" && dir && !target) {
     const parent = destinationParent(dir);
     const before = inventory(source);
-    requireSafe(before.length, "未发现 Easy Baton 数据，请核对 BATON_DATA_DIR。");
+    requireSafe(before.length, "未发现 EasyTell UI 数据，请核对 EASYTELL_DATA_DIR。");
     const settings = closedTeamSettings();
     let commit = null;
     try { commit = execFileSync("git", ["rev-parse", "HEAD"], {cwd:project, encoding:"utf8", stdio:["ignore","pipe","ignore"]}).trim(); } catch {}
     const created = new Date().toISOString();
-    const folder = mkdtempSync(join(parent, "easy-baton-" + created.replaceAll(":", "-") + "-"));
+    const folder = mkdtempSync(join(parent, "easytell-ui-" + created.replaceAll(":", "-") + "-"));
     const data = join(folder, "data");
     mkdirSync(data);
     const files = await collect(source, before, data);

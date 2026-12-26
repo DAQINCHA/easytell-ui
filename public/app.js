@@ -130,7 +130,7 @@ titleLayout.observe($('#threadTitle'));
 titleLayout.observe($('#regenerateTitle'));
 hydrateCodexIcons();
 $('#sidebarBrandMark').innerHTML = brandMark();
-$('#emptyBrandMark').innerHTML = brandMark('empty-baton-mark');
+$('#emptyBrandMark').innerHTML = brandMark('empty-brand-mark');
 
 $('#newTab').onclick = () => setSidePanelView('launcher', '新标签页');
 $('#reviewTab').onclick = () => openReviewPanel(state.activeReview);

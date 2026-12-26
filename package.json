@@ -1,9 +1,9 @@
 {
-  "name": "easy-baton",
+  "name": "easytell-ui",
   "private": true,
   "type": "module",
   "version": "0.1.0",
-  "description": "Easy Baton · Pi 和 Codex 共用的 Agent WebUI",
+  "description": "EasyTell — A simple Web UI for AI agents.",
   "engines": { "node": ">=24" },
   "scripts": {
     "start": "node server.js",

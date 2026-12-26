@@ -1,8 +1,10 @@
-# Easy Baton
+<img src="public/assets/icons/easytell-192.png" align="right" width="84" height="84" alt="EasyTell">
 
-**在浏览器里统一管理 AI Agent 的对话和任务。**
+# EasyTell UI
 
-Easy Baton 是一套自托管的 Agent WebUI。你可以在电脑或手机上选择项目、切换 Agent、查看改动。Agent 在运行服务的电脑上读写文件、执行命令。
+**EasyTell — A simple Web UI for AI agents.**
+
+用 EasyTell UI，你可以在电脑或手机的浏览器里选择项目、切换 AI Agent、查看改动。Agent 在运行服务的电脑上读写文件、执行命令。
 
 你可以在终端里开始一条对话，稍后用手机继续聊。切换 Agent 时，原来的任务会在后台继续运行。你也可以通过独立的团队入口共享指定的项目目录。
 
@@ -14,9 +16,9 @@ Easy Baton 是一套自托管的 Agent WebUI。你可以在电脑或手机上选
 
 ### 在自己的电脑上启动
 
-当前支持 **Codex** 和 **Pi**。准备好 Node.js 24 或更高版本，确认要使用的 Agent 能在终端里正常对话。Easy Baton 无需安装 npm 依赖，也无需构建。
+当前支持 **Codex** 和 **Pi**。准备好 Node.js 24 或更高版本，确认要使用的 Agent 能在终端里正常对话。EasyTell UI 无需安装 npm 依赖，也无需构建。
 
-在 Easy Baton 项目目录运行以下命令，保持终端打开。
+下载代码后，在 `easytell-ui` 目录运行以下命令，保持终端打开。
 
 ```sh
 node server.js
@@ -24,7 +26,7 @@ node server.js
 
 在本机浏览器打开 [http://127.0.0.1:8899/](http://127.0.0.1:8899/)。默认启用所有已接入的 Agent，仅限本机访问。直接打开这个管理员地址无需密码。
 
-- **只用一个 Agent** 时，把启动命令换成 `BATON_AGENT=codex node server.js` 或 `BATON_AGENT=pi node server.js`。
+- **只用一个 Agent** 时，把启动命令换成 `EASYTELL_AGENT=codex node server.js` 或 `EASYTELL_AGENT=pi node server.js`。
 - **用手机或其他电脑访问** 时，先按[运行维护指南](OPERATIONS.md#在新机器上安装)设置管理员密码，再开放局域网或 Tailscale 地址。普通 HTTP 本身不加密传输。
 
 ### 开始第一条对话
@@ -87,7 +89,7 @@ node server.js
 
 ## 数据与备份
 
-下表使用默认路径。`~` 指运行服务的系统账号的主目录，`data/` 指 Easy Baton 的数据目录。
+下表使用默认路径。`~` 指运行服务的系统账号的主目录，`data/` 指 EasyTell UI 的数据目录。
 
 | 数据 | 保存位置 |
 | --- | --- |
@@ -110,24 +112,27 @@ node server.js
 <details>
 <summary>启动选项和环境变量</summary>
 
+已有配置可继续使用 `BATON_` 前缀。同一项同时设置时，优先使用 `EASYTELL_`。
+
 | 变量 | 用途 |
 | --- | --- |
-| `BATON_AGENT` | 默认 `both`，也可以只启用 `codex` 或 `pi` |
-| `BATON_HOST` | 单个监听地址，默认 `127.0.0.1` |
-| `BATON_LISTEN` | 优先于 `BATON_HOST`。保留本机入口，另填服务器 IPv4 地址和允许来源的网段前缀，如 `192.168.1.20/24`。多项用逗号分隔 |
-| `BATON_PASSWORD` | 通过受保护的进程环境预设管理员密码，优先于密码文件，不会自动写入文件 |
-| `BATON_SETUP_HOST` | 指定允许首次设置密码的服务端监听地址。能访问该入口的人都有机会先设置密码 |
-| `BATON_CODEX_BIN`、`BATON_PI_BIN` | 指定 CLI 路径，默认从 `PATH` 查找 `codex`、`pi` |
-| `BATON_CWD` | 初始工作区，默认是本项目。可用 `BATON_CODEX_CWD`、`BATON_PI_CWD` 分别设置 |
-| `BATON_WORKSPACE_ROOTS` | 在主目录和初始工作区之外允许浏览的目录，用冒号分隔，相对路径从项目根目录算起。项目位于 `services/` 下时，默认附加该目录 |
-| `BATON_CODEX_WORKSPACE_ROOTS`、`BATON_PI_WORKSPACE_ROOTS` | 分别覆盖两个 Agent 的附加目录。团队仍需单独授权 |
-| `BATON_REVIEW_ROOT` | 管理员可撤销和重新应用 Codex 改动的仓库范围，默认取初始工作区。团队使用当前共享工作区 |
-| `BATON_PROJECTLESS` | 设为 `true` 时允许不选项目开始，必须同时设置 `BATON_REVIEW_ROOT` |
-| `BATON_DATA_DIR` | 网页数据目录，默认是项目下的 `data/`。请使用独立目录，避开 `public/` |
+| `EASYTELL_AGENT` | 默认 `both`，也可以只启用 `codex` 或 `pi` |
+| `EASYTELL_PORT`、`EASYTELL_TEAM_PORT` | 管理员和团队入口端口。默认分别为 `8899` 和 `8900`，单个 Agent 的团队端口默认是管理员端口加一 |
+| `EASYTELL_HOST` | 单个监听地址，默认 `127.0.0.1` |
+| `EASYTELL_LISTEN` | 优先于 `EASYTELL_HOST`。保留本机入口，另填服务器 IPv4 地址和允许来源的网段前缀，如 `192.168.1.20/24`。多项用逗号分隔 |
+| `EASYTELL_PASSWORD` | 通过受保护的进程环境预设管理员密码，优先于密码文件，不会自动写入文件 |
+| `EASYTELL_SETUP_HOST` | 指定允许首次设置密码的服务端监听地址。能访问该入口的人都有机会先设置密码 |
+| `EASYTELL_CODEX_BIN`、`EASYTELL_PI_BIN` | 指定 CLI 路径，默认从 `PATH` 查找 `codex`、`pi` |
+| `EASYTELL_CWD` | 初始工作区，默认是本项目。可用 `EASYTELL_CODEX_CWD`、`EASYTELL_PI_CWD` 分别设置 |
+| `EASYTELL_WORKSPACE_ROOTS` | 在主目录和初始工作区之外允许浏览的目录，用冒号分隔，相对路径从项目根目录算起。项目位于 `services/` 下时，默认附加该目录 |
+| `EASYTELL_CODEX_WORKSPACE_ROOTS`、`EASYTELL_PI_WORKSPACE_ROOTS` | 分别覆盖两个 Agent 的附加目录。团队仍需单独授权 |
+| `EASYTELL_REVIEW_ROOT` | 管理员可撤销和重新应用 Codex 改动的仓库范围，默认取初始工作区。团队使用当前共享工作区 |
+| `EASYTELL_PROJECTLESS` | 设为 `true` 时允许不选项目开始，必须同时设置 `EASYTELL_REVIEW_ROOT` |
+| `EASYTELL_DATA_DIR` | 网页数据目录，默认是项目下的 `data/`。请使用独立目录，避开 `public/` |
 | `CODEX_HOME` | Codex 原生库和配置目录，默认 `~/.codex/` |
 | `PI_CODING_AGENT_DIR`、`PI_CODING_AGENT_SESSION_DIR` | 前者指定 Pi 配置目录，后者直接指定个人会话目录并优先使用。与终端保持一致，避免指向团队目录 |
-| `BATON_PI_AUTO_TITLE` | 设为 `0` 停用 Pi 自动命名，仍可手动生成。兼容 `PI_AUTO_TITLE` |
-| `BATON_PI_TITLE_MODEL` | 用 `供应商/模型` 指定 Pi 标题模型，兼容 `PI_TITLE_MODEL`。命名进程关闭工具和扩展 |
+| `EASYTELL_PI_AUTO_TITLE` | 设为 `0` 停用 Pi 自动命名，仍可手动生成。兼容 `PI_AUTO_TITLE` |
+| `EASYTELL_PI_TITLE_MODEL` | 用 `供应商/模型` 指定 Pi 标题模型，兼容 `PI_TITLE_MODEL`。命名进程关闭工具和扩展 |
 
 </details>
 

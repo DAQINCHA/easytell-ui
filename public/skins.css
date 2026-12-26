@@ -5,10 +5,10 @@
   --baton-on-accent:var(--app-main);
 }
 [data-capability][hidden], .question-custom[hidden] { display:none !important }
-.sidebar-product strong { font:620 16px/24px var(--ui); letter-spacing:-.45px }
-#sidebarBrandMark { color:var(--app-text); width:25px; height:25px }
-.empty-baton-mark { color:var(--app-text); opacity:.9 }
-.login-identity { color:var(--app-text-secondary); font-size:13px; margin-bottom:6px; text-align:center }
+.sidebar-product strong { font:680 17px/24px var(--ui); letter-spacing:-.65px }
+.brand-mark { color:var(--app-link); --easytell-dot:var(--app-text) }
+[data-skin="gray"] .brand-mark { color:#3e50dc; --easytell-dot:#009d84 }
+[data-skin="gray"][data-theme="dark"] .brand-mark { color:#99a7ff; --easytell-dot:#6df7cf }
 .agent-picker {
   position:relative; display:inline-flex; align-items:center; flex:none;
   height:32px; gap:7px; padding-inline:10px 7px; border-radius:9px;
@@ -410,14 +410,13 @@
   background:var(--baton-accent); color:var(--baton-on-accent);
 }
 [data-skin]:not([data-skin="gray"]) .send-button:disabled { opacity:.55 }
-[data-skin]:not([data-skin="gray"]) :is(#sidebarBrandMark,.empty-baton-mark) { color:var(--app-link) }
 :is([data-skin="classic"],[data-skin="cyber"]) :is(.composer,.user-message,.thread-item,.account-menu,.tool-options,.tool-dialog,.agent-picker) {
   border-radius:2px;
 }
 [data-skin="classic"] .composer { border:2px solid var(--app-text); box-shadow:3px 3px var(--app-text) }
 [data-skin="paper"] :is(.composer,.user-message,.thread-item,.account-menu,.tool-options,.tool-dialog) { border-radius:4px; box-shadow:none }
 [data-skin="paper"] .user-message { border:1px solid var(--app-border-default) }
-[data-skin="cyber"] :is(.sidebar-product strong,#agentLabel,.model-trigger,.thread-meta,.empty-state h1) { font-family:var(--mono) }
+[data-skin="cyber"] :is(#agentLabel,.model-trigger,.thread-meta,.empty-state h1) { font-family:var(--mono) }
 [data-skin="cyber"] .composer { box-shadow:inset 0 -2px var(--baton-accent) }
 [data-skin="sea-salt"] .composer { border-radius:26px; box-shadow:none }
 [data-skin="mint"] .composer {

@@ -15,7 +15,7 @@ const offlinePage = `<!doctype html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>连接中断 · Easy Baton</title>
+<title>连接中断 · EasyTell UI</title>
 <style>
   :root { color-scheme:light dark; font:15px/1.6 system-ui,sans-serif }
   body { display:grid; place-items:center; min-height:100vh; min-height:100dvh; margin:0 }
@@ -25,7 +25,7 @@ const offlinePage = `<!doctype html>
   button { border:0; border-radius:12px; padding:10px 24px; font:inherit; background:CanvasText; color:Canvas; cursor:pointer }
 </style></head>
 <body><main>
-  <h1>暂时无法连接 Easy Baton</h1>
+  <h1>暂时无法连接 EasyTell UI</h1>
   <p>请检查网络。恢复联网后会自动重试。</p>
   <button type="button">重新连接</button>
 </main>

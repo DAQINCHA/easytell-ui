@@ -7,15 +7,15 @@ import { createAdminLogin } from "./lib/password-store.js";
 import { createTeamAccess } from "./lib/team-access.js";
 import { createTemplateStore } from "./lib/library.js";
 import { networkListeners } from "./lib/server-security.js";
+import { setting } from "./lib/environment.js";
 
-const enabled = selectEngines(process.env.BATON_AGENT || "both");
-const port = Number(process.env.BATON_PORT || process.env.PORT ||
-  process.env["BATON_" + enabled[0].id.toUpperCase() + "_PORT"] || 8899);
-const oldPort = enabled.length === 1 ? process.env["BATON_" + enabled[0].id.toUpperCase() + "_TEAM_PORT"]
-  : process.env.BATON_CODEX_TEAM_PORT;
-const teamPort = Number(process.env.BATON_TEAM_PORT || oldPort || (enabled.length === 1 ? port + 1 : 8900));
-const root = resolve(process.env.BATON_DATA_DIR || resolve(import.meta.dirname, "data"));
-const listeners = networkListeners(process.env.BATON_LISTEN, process.env.BATON_HOST || "127.0.0.1");
+const enabled = selectEngines(setting("AGENT") || "both");
+const primary = enabled[0].id.toUpperCase();
+const port = Number(setting("PORT") || process.env.PORT || setting(primary + "_PORT") || 8899);
+const oldPort = setting((enabled.length === 1 ? primary : "CODEX") + "_TEAM_PORT");
+const teamPort = Number(setting("TEAM_PORT") || oldPort || (enabled.length === 1 ? port + 1 : 8900));
+const root = resolve(setting("DATA_DIR") || resolve(import.meta.dirname, "data"));
+const listeners = networkListeners(setting("LISTEN"), setting("HOST") || "127.0.0.1");
 if (port === teamPort || [port, teamPort].some(n => !Number.isInteger(n) || n < 1 || n > 65535)) {
   throw new Error("管理员和团队端口必须有效且互不重复");
 }
@@ -74,7 +74,7 @@ async function listen(number, team = false) {
     server.once("error", reject);
     server.listen(number, address, () => {
       server.off("error", reject);
-      console.log(`Easy Baton${team ? " team" : ""} listening on http://${address}:${number}`);
+      console.log(`EasyTell UI${team ? " team" : ""} listening on http://${address}:${number}`);
       resolve();
     });
   })));
@@ -110,6 +110,6 @@ try {
   process.once("SIGINT", () => shutdown());
   process.once("SIGTERM", () => shutdown());
 } catch (error) {
-  console.error("Easy Baton 启动失败", error.code || error.message);
+  console.error("EasyTell UI 启动失败", error.code || error.message);
   await shutdown(1);
 }

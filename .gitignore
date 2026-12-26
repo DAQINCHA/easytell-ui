@@ -1,5 +1,6 @@
 /data/
 /easy-baton.service
+/easytell-ui.service
 /backups/
 .env
 .env.*

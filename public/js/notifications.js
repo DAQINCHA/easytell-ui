@@ -67,7 +67,7 @@ export function syncTaskNotifySettings() {
   system.checked = supported && Notification.permission === 'granted' && agentStorage.getItem(preferenceKeys.notifySystem) !== 'false';
   $('#notifySystemHint').textContent = !nativeNotifications && !window.isSecureContext ? '需要通过 HTTPS 或本机地址访问'
     : !supported ? '此浏览器不支持系统通知'
-    : system.disabled && nativeNotifications ? '请在 Mac 系统设置的「通知」中允许 Easy Baton 发送通知'
+    : system.disabled && nativeNotifications ? '请在 Mac 系统设置的「通知」中允许 EasyTell UI 发送通知'
     : system.disabled ? '请在浏览器的网站设置中允许通知'
     : nativeNotifications ? '切换到其他窗口时在 Mac 上提醒'
     : '切换到其他窗口或标签页时提醒';

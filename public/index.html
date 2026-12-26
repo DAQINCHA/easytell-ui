@@ -7,10 +7,11 @@ __STARTUP__
 <meta name="theme-color" content="#ffffff">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Easy Baton">
+<meta name="apple-mobile-web-app-title" content="EasyTell">
+<meta name="description" content="EasyTell — A simple Web UI for AI agents.">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/assets/icons/baton-180.png">
+<link rel="apple-touch-icon" href="/assets/icons/easytell-180.png">
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/skins.css">
 <script>
@@ -34,17 +35,20 @@ __STARTUP__
     dispatchEvent(new Event('easy-baton:layout-change'));
   });
 </script>
-<title>__TITLE__</title>
+<title>EasyTell UI</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 
 <script src="__ENTRY__" type="module"></script>
 </head>
 <body>
 <div id="teamNotice" role="status" hidden></div>
-<section class="password-gate" id="passwordGate" aria-label="Easy Baton 登录" hidden>
+<section class="password-gate" id="passwordGate" aria-label="EasyTell UI 登录" hidden>
   <form class="password-login" id="passwordLoginForm">
-    <span id="passwordBrandMark"></span>
-    <div class="login-identity">__IDENTITY__</div>
+    <div class="login-identity">
+      <span id="passwordBrandMark"></span>
+      <strong>EasyTell</strong>
+    </div>
+    <p class="login-tagline" lang="en">A simple Web UI for AI agents.</p>
     <h1 id="passwordTitle">登录</h1>
     <label class="sr-only" for="passwordInput">密码</label>
     <input id="passwordInput" type="password" placeholder="密码" autocomplete="current-password" required>
@@ -59,7 +63,7 @@ __STARTUP__
     <div class="window-brand">
       <div class="sidebar-product">
         <span id="sidebarBrandMark" aria-hidden="true"></span>
-        <strong>Easy Baton</strong>
+        <strong>EasyTell</strong>
         <button type="button" id="cliVersionBadge" hidden></button>
       </div>
       <button class="sidebar-toolbar-button" id="sidebarSearchButton" type="button" title="搜索" aria-label="搜索对话" aria-expanded="false" aria-controls="sidebarSearchPanel"><span class="icon-slot" data-icon="search"></span></button>
@@ -101,7 +105,7 @@ __STARTUP__
       </button>
     </div>
     <div class="sidebar-scroll">
-      <span id="projectName" hidden>easy-baton</span><span id="projectPath" hidden>~/projects/easy-baton</span>
+      <span id="projectName" hidden>easytell-ui</span><span id="projectPath" hidden>~/projects/easytell-ui</span>
       <div class="thread-list" id="threadList"><div class="list-state startup-pending">正在连接 __AGENT__…</div></div>
     </div>
     <div class="sidebar-footer">
@@ -224,7 +228,7 @@ __STARTUP__
             <input type="file" id="composerFileInput" multiple hidden>
             <button type="button" class="composer-circle-button add-control" data-composer-control="add" title="附加文件" aria-label="附加文件"><span class="icon-slot" data-icon="plus"></span></button>
             <div class="workspace-picker" id="workspacePicker">
-              <button type="button" class="composer-text-button composer-project-control" id="composerProjectButton" data-composer-control="project" aria-label="切换工作区" aria-haspopup="menu" aria-expanded="false" aria-controls="workspaceMenu"><span class="icon-slot" data-icon="folderOpen"></span><span id="composerProjectLabel">easy-baton</span><span class="icon-slot chevron" data-icon="chevronDown"></span></button>
+              <button type="button" class="composer-text-button composer-project-control" id="composerProjectButton" data-composer-control="project" aria-label="切换工作区" aria-haspopup="menu" aria-expanded="false" aria-controls="workspaceMenu"><span class="icon-slot" data-icon="folderOpen"></span><span id="composerProjectLabel">easytell-ui</span><span class="icon-slot chevron" data-icon="chevronDown"></span></button>
               <div class="workspace-menu" id="workspaceMenu" role="menu" aria-label="切换工作区" hidden>
                 <div id="workspaceOptions" role="group" aria-label="已有工作区"></div>
                 <button type="button" id="chooseNewWorkspace" role="menuitem" aria-haspopup="dialog" aria-controls="folderDialog"><span class="icon-slot" data-icon="plus"></span>选择新工作区</button>
