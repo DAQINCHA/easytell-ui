@@ -32,10 +32,21 @@ function questionAnswerValues(questions, content) {
   for (const [i, prefix] of prefixes.entries()) {
     if (!text.startsWith(prefix, start)) return null;
     start += prefix.length;
-    const end = i + 1 === prefixes.length ? text.length : text.indexOf("\n" + prefixes[i + 1], start);
+    const end = i + 1 === prefixes.length ? text.length : text.indexOf("\n" + prefixes[i + 1], start + 1);
     if (end <= start) return null;
     values.push(text.slice(start, end));
     start = end + 1;
+  }
+  // A multiline value can contain a second copy of the next title. The
+  // original text then admits two splits. Do not expose a guessed boundary.
+  if (questions.some(q => q.isSecret)) {
+    let end = text.length;
+    for (let i = values.length - 1; i > 0; i--) {
+      const marker = "\n" + prefixes[i];
+      const from = end - marker.length;
+      end = from - values[i].length;
+      if (text.lastIndexOf(marker, from - 1) !== end) return values.fill("（内容已隐藏）");
+    }
   }
   return values;
 }

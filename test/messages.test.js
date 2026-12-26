@@ -93,6 +93,23 @@ test("多题答复跨页配对，保密答案、附件原件、工具输出和�
   }
 });
 
+test("保密回答含下一题的标题时两种切分都合法，不猜分界，也不把它写进导出标题", async () => {
+  for (const title of ["乙","乙\n标题","甲"]) for (const isSecret of [true,false]) {
+    const questions = [{title:"甲",isSecret},{title,isSecret:!isSecret}];
+    const marker = "\n"+title+"：";
+    const first = questionAnswerText(questions,["left"+marker+"private-value","right"]);
+    const second = questionAnswerText(questions,["left","private-value"+marker+"right"]);
+    assert.equal(first,second);
+    const items = [{type:"agentMessage",questions},user(first)];
+    assert.deepEqual(questionReplies(items)[0].values,Array(2).fill("（内容已隐藏）"));
+    for (const format of ["md","html"]) {
+      const {body,filename} = await buildSessionExport({},[{items}],format,"助手");
+      assert.doesNotMatch(body+filename,/private-value/);
+      assert.ok(body.includes("内容已隐藏"));
+    }
+  }
+});
+
 test("审批拒绝和实际执行失败的提示始终有别，选项不超出请求范围", () => {
   for (const command of ["ls","cat README.md","rg test","node server.js",""]) {
     const data = status => summarizeActivity({type:"commandExecution",status,command});
