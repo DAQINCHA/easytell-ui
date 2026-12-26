@@ -1,4 +1,4 @@
-import { renderAgentUsage } from "./agent.js";
+import { renderAgentUsage, usageSlot } from "./agent.js";
 import { agentFetch, apiPath } from "./access.js";
 import { codexIcon, codexIconSvg } from "../codex-icons.js";
 import { accountPlanLabel, themeButtonState, themes } from "../i18n.js";
@@ -36,7 +36,7 @@ async function loadAccount(refresh = false) {
   const requestId = accountRequestGate.next();
   accountUsageRequestGate.next();
   clearTimeout(accountUsageRefreshTimer);
-  const detail = visibleUsageDetails();
+  const detail = usageSlot(visibleUsageDetails(), 'account');
   if (detail) detail.textContent = '正在读取额度…';
   try {
     const response = await agentFetch(`/api/account${refresh ? '?refresh=1' : ''}`, {cache: 'no-store'}), account = await response.json();
@@ -53,13 +53,15 @@ async function loadAccount(refresh = false) {
 }
 
 export async function loadAccountUsage() {
-  const detail = visibleUsageDetails();
-  if (!detail || document.hidden) return;
-  if (state.config.capabilities.cacheUsage) return renderAgentUsage(detail);
+  const root = visibleUsageDetails();
+  if (!root || document.hidden) return;
+  if (state.config.capabilities.cacheUsage) renderAgentUsage(root);
+  if (!state.config.capabilities.account) return;
+  const detail = usageSlot(root, 'account');
   clearTimeout(accountUsageRefreshTimer);
   const requestId = accountUsageRequestGate.next();
   if (!state.connected) {
-    detail.textContent = '等待连接 Codex…';
+    detail.textContent = '等待连接 ' + state.config.agent.name + '…';
     return;
   }
   if (state.account?.type === 'apiKey') {
@@ -72,7 +74,7 @@ export async function loadAccountUsage() {
     pending.textContent = '正在读取额度…';
     detail.append(pending);
   }
-  const current = () => detail === visibleUsageDetails() && accountUsageRequestGate.isCurrent(requestId);
+  const current = () => root === visibleUsageDetails() && accountUsageRequestGate.isCurrent(requestId);
   try {
     const usage = await rpc('account/rateLimits/read');
     if (current()) renderAccountUsage(usage, detail);
@@ -88,7 +90,7 @@ function scheduleAccountUsageRefresh() {
 }
 
 function renderAccountUsage(usage, detail) {
-  const compact = detail.id === 'sidebarUsageDetails';
+  const compact = Boolean(detail.closest('#sidebarUsageDetails'));
   const formatTime = date => date.toLocaleString('zh-CN', compact
     ? {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'} : undefined);
   detail.replaceChildren();
@@ -100,7 +102,7 @@ function renderAccountUsage(usage, detail) {
   }
   if (usage.recordedAt) {
     const source = document.createElement('small');
-    source.textContent = (compact ? '最近记录 · ' : 'Codex 最近记录 · ') + formatTime(new Date(usage.recordedAt));
+    source.textContent = (compact ? '' : state.config.agent.name + ' ') + '最近记录 · ' + formatTime(new Date(usage.recordedAt));
     detail.append(source);
   }
   const percent = new Intl.NumberFormat('zh-CN', {style:'percent', maximumFractionDigits:1});
@@ -136,7 +138,7 @@ function renderAccount(account) {
   button.hidden = true;
   $('#accountLogout').hidden = true;
   toggleAccountMenu(false);
-  if (state.config.team || account?.type !== 'chatgpt' || account.avatarUrl !== '/api/account/avatar') return;
+  if (!state.config.capabilities.account || state.config.team || account?.avatarUrl !== '/api/account/avatar') return;
 
   // 只在真实头像加载成功后显示入口，失败时不占位。
   const image = new Image();
@@ -144,7 +146,7 @@ function renderAccount(account) {
   image.onload = () => {
     if (account !== state.account) return;
     const displayName = account.remote || account.displayName === 'Profile' ? '' : account.displayName?.trim();
-    button.title = displayName || (account.remote ? '管理员' : 'Codex 账号');
+    button.title = displayName || (account.remote ? '管理员' : state.config.agent.name + ' 账号');
     $('#accountMenuName').textContent = button.title;
     $('#accountMenuSubtitle').textContent = accountPlanLabel(account.planType);
     $('#accountMenuAvatar').replaceChildren(image.cloneNode());
@@ -157,7 +159,7 @@ function renderAccount(account) {
 
 function toggleAccountMenu(force) {
   const menu = $('#accountMenu');
-  const open = force ?? menu.hidden;
+  const open = Boolean(state.config.capabilities.account && (force ?? menu.hidden));
   menu.hidden = !open;
   $('#accountButton').setAttribute('aria-expanded', String(open));
 }
@@ -173,7 +175,7 @@ export function invalidateArchiveCount() {
 }
 
 async function loadArchiveCount() {
-  if (!state.connected || Date.now() < archiveCountExpires) return;
+  if (!state.config.capabilities.archive || !state.connected || Date.now() < archiveCountExpires) return;
   const request = archiveRequests.next();
   const ids = new Set(), cursors = new Set();
   let cursor = null;

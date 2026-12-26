@@ -78,6 +78,7 @@ let skillCache;
 
 // 同一工作区连续输入、打开技能列表和提交时共用一次读取。
 export function workspaceSkills(cwd) {
+  if (!config.capabilities.skills) return Promise.resolve([]);
   if (skillCache?.config === config && skillCache.cwd === cwd && skillCache.expires > Date.now()) return skillCache.request;
   const request = rpc('host/skills', {cwd}).then(skills => skills.map(skill => {
     if (state.config.capabilities.nativeCommands) {
@@ -102,6 +103,7 @@ export function workspaceSkills(cwd) {
 }
 
 export async function openSkills() {
+  if (!config.capabilities.skills) return;
   const dialog = $('#skillDialog');
   const list = $('#skillList');
   const request = skillRequests.next();

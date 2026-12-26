@@ -1,6 +1,6 @@
 import { agentMessageText, renderFileMarkdown } from "../rendering.js";
 import { userInputSummary } from "./attachments.js";
-import { $, formatAge, toast } from "./context.js";
+import { $, formatAge, state, toast } from "./context.js";
 import { rpc } from "./bridge.js";
 import { historyPage, openThread } from "./history.js";
 import { setSidebarSearchOpen } from "./panels.js";
@@ -138,6 +138,7 @@ function loadArchives(list, preview) {
 }
 
 export function openArchives(hit = null) {
+  if (!state.config.capabilities.archive) return;
   const dialog = $('#archiveDialog'), content = $('#archiveContent'), title = $('#archiveTitle');
   const back = $('#archiveBack'), restore = $('#archiveRestore'), error = $('#archiveError');
   const list = archivePage('已归档会话');

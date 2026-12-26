@@ -52,8 +52,7 @@ const slashCommandCatalog = () => [
   },
   {id: 'side', title: '旁聊', description: '单独追问，不打断主任务', icon: 'sideChat'},
   {id: 'compact', title: '压缩上下文', description: '保留关键信息，腾出上下文空间', icon: 'compress'},
-].filter(item => (item.id !== 'side' || config.capabilities.sideChat) &&
-  (item.id !== 'plan' || config.capabilities.plan));
+].filter(item => config.capabilities[item.id === 'side' ? 'sideChat' : item.id]);
 // 保留手动输入的命令，避免旧快捷指令被当作普通消息发送。
 const directCommands = new Set(['model', 'project', 'reasoning']);
 
@@ -207,7 +206,7 @@ async function searchSlashSuggestions(match) {
   const isCurrent = () => requestId === autocompleteState.requestId && (currentComposerCwd() || state.config.home) === cwd;
   const query = match.query.toLowerCase();
   autocompleteState.items = slashSuggestions(query);
-  autocompleteState.message = '正在读取技能…';
+  autocompleteState.message = config.capabilities.skills ? '正在读取技能…' : '没有匹配的命令';
   renderComposerAutocomplete();
   try {
     const skills = await workspaceSkills(cwd);
@@ -218,7 +217,7 @@ async function searchSlashSuggestions(match) {
       autocompleteState.selected = Math.max(0, items.findIndex(item => item.id === selected.id));
     }
     autocompleteState.items = items;
-    autocompleteState.message = '没有匹配的命令或技能';
+    autocompleteState.message = config.capabilities.skills ? '没有匹配的命令或技能' : '没有匹配的命令';
   } catch (error) {
     if (!isCurrent()) return;
     autocompleteState.message = error.message;
@@ -257,6 +256,7 @@ function moveComposerAutocomplete(delta) {
 }
 
 function setPlanMode(active) {
+  if (!config.capabilities.plan) return;
   state.planMode = Boolean(active);
   agentStorage.setItem('webui-plan', String(state.planMode));
   refreshComposerPlaceholder();
@@ -527,12 +527,13 @@ async function uploadAttachment(file, item, draftId) {
 }
 
 function turnOptions(cwd) {
-  if (!config.capabilities.permissions) return {};
+  const policy = config.capabilities.permissions ? permissionTurnPolicy(cwd) : {};
+  if (!config.capabilities.plan) return policy;
   const model = state.selectedModel;
   const effort = $('#effortSelect').value || null;
   if (!model) throw new Error('请等待模型加载完成');
   return {
-    ...permissionTurnPolicy(cwd),
+    ...policy,
     collaborationMode: {
       mode: state.planMode ? 'plan' : 'default',
       settings: { model, reasoning_effort: effort, developer_instructions: null }
@@ -559,6 +560,11 @@ async function compactThread() {
 
 function submitPrompt(event) {
   event.preventDefault();
+  // 不支持排队时保留停止按钮。按回车不会在编辑下一条消息时意外中止任务。
+  if (!config.capabilities.queue && event.submitter === $('#sendButton') && activeTurnId() && state.active) {
+    if (!submitting && !connectionBlockReason()) return interrupt(state.active.id, activeTurnId());
+    return;
+  }
   return sendDraft();
 }
 
@@ -610,6 +616,7 @@ export async function sendQuestionAnswer(threadId, sourceTurnId, text) {
     if (reason) throw new Error(reason);
     const input = [{type: 'text', text}];
     if (running) {
+      if (!config.capabilities.steer) throw new Error('请等待当前任务结束后再回答');
       if (running !== sourceTurnId) throw new Error('当前任务已切换，回答未发送');
       await rpc('turn/steer', {threadId, expectedTurnId: running, input, cwd});
     } else {
@@ -646,7 +653,8 @@ async function startTurn(turn) {
 }
 
 // A retry has its own input. Never replace or clear the user's current draft.
-export async function retryNativeTurn(piRetry, input) {
+export async function retryNativeTurn(branchRetry, input) {
+  if (!config.capabilities.nativeTree) throw new Error('当前 Agent 不支持在原会话中重试');
   const reason = connectionBlockReason() || turnSettingsBlockReason();
   if (reason) throw new Error(reason);
   if (submitting || activeTurnId() || currentQueue()?.items.length || currentQueue()?.compacting) {
@@ -654,8 +662,8 @@ export async function retryNativeTurn(piRetry, input) {
   }
   submitting = true;
   try {
-    await rpc('turn/start', {threadId:state.active.id, input, piRetry, cwd:state.active.cwd,
-      model:state.selectedModel, effort:$('#effortSelect').value || null});
+    await rpc('turn/start', {threadId:state.active.id, input, branchRetry, cwd:state.active.cwd,
+      model:state.selectedModel, effort:$('#effortSelect').value || null, ...turnOptions(state.active.cwd)});
   } finally { submitting = false }
 }
 
@@ -677,8 +685,8 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
   const draft = composerDraftId;
   const cwd = currentComposerCwd() || state.config.home;
   let command = !replay && text.match(/^\/([^\s/]+)(?:\s+([\s\S]+))?$/);
-  if (command && config.capabilities.nativeCommands) {
-    // A registered Pi command can share its name with a web shortcut.
+  if (command && config.capabilities.nativeCommands && config.capabilities.skills) {
+    // A registered native command can share its name with a web shortcut.
     const before = field.value;
     submitting = true;
     try {
@@ -694,6 +702,8 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
     if (id === 'side' && config.capabilities.sideChat) return runSideCommand(command[2]);
     if (id === 'plan' && !config.capabilities.plan) return toast('当前 Agent 不支持只读计划模式');
     if (id === 'side' && !config.capabilities.sideChat) return toast('当前 Agent 不支持旁聊');
+    if (id === 'compact' && !config.capabilities.compact) return toast('当前 Agent 不支持压缩上下文');
+    if (id === 'skills' && !config.capabilities.skills) return toast('当前 Agent 不支持技能列表');
     const shortcut = customCommands().find(item => item.id === id);
     if (shortcut) {
       text = [shortcut.template.text, command[2]].filter(Boolean).join('\n');
@@ -710,7 +720,7 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
       resizePrompt();
       runCommand(id);
       return;
-    } else if (!config.capabilities.nativeCommands) {
+    } else if (config.capabilities.skills && !config.capabilities.nativeCommands) {
       // 直接粘贴「/技能名 任务」或点发送时也要附上技能路径。
       const before = field.value;
       let available;
@@ -742,6 +752,8 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
     }
   }
   const turnId = activeTurnId();
+  if (insert && !config.capabilities.steer) return toast('当前 Agent 不支持插入消息');
+  if (!insert && turnId && !config.capabilities.queue) return toast('请等待当前任务结束后再发送');
   if (insert && (!turnId || state.planMode)) return toast('计划消息需要单独执行');
   const reason = connectionBlockReason() || turnSettingsBlockReason();
   if (reason) return toast(reason);
@@ -751,6 +763,7 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
   const submitted = captureDraft();
   const skills = state.composerMentions.filter(item => item.source === 'skill')
     .map(({name, path}) => ({type:'skill', name, path}));
+  if (!config.capabilities.skills && skills.length) return toast('当前 Agent 不支持技能，请移除技能引用');
   // 标签只在提交时变成正文标记，技能路径仍随同一条消息发送。
   if (skills.length) {
     const markers = new Set(skills.map(skill => '$' + skill.name));

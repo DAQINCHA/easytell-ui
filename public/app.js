@@ -103,6 +103,7 @@ initShortcuts();
 initThreadSearch(openArchives);
 $('#showArchives').onclick = () => openArchives();
 $('#manageUploads').onclick = async () => {
+  if (config.team || !config.capabilities.manageUploads) return;
   const origin = config;
   setMobileSidebarOpen(false);
   const {showUploads} = await import('./js/uploads.js');
@@ -227,6 +228,7 @@ $('#compactContext').onclick = () => {
 };
 initTaskNotifications();
 $('#accountLogout').onclick = async() => {
+  if (!config.capabilities.account || $('#accountLogout').hidden) return;
   if (!confirm('确定退出登录吗？')) return;
   try {
     await rpc('account/logout');
@@ -349,7 +351,6 @@ function switchAgent(entry) {
 }
 
 function boot() {
-  if (config.teamManagement) initTeamSettings();
   if (config.team) initTeamGroups();
   startAgent();
 }
@@ -357,6 +358,9 @@ function boot() {
 function startAgent() {
   syncOverlayPanelMode();
   initAgent(switchAgent);
+  const team = $('#manageTeam');
+  team.hidden = !config.teamManagement;
+  if (config.teamManagement && !team.onclick) initTeamSettings();
   setStatus('connecting', '正在连接 ' + config.agent.name);
   if (config.team && !config.workspaceId) {
     $('#app').inert = true;

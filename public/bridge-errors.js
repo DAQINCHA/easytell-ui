@@ -10,12 +10,13 @@ export function bridgeErrorMessage(value, fallback = "请求失败") {
 }
 
 export function bridgeErrorCode(value) {
-  if (value && typeof value === "object" && typeof value.code === "string" && value.code && value.code !== "codex_error") return value.code;
+  if (typeof value?.code === "string" && value.code && !["codex_error", "agent_error"].includes(value.code)) return value.code;
   const message = bridgeErrorMessage(value, "");
   if (/thread-store conflict|already has an active writer/i.test(message)) return THREAD_ACTIVE_WRITER;
   if (/\bno active turn\b/i.test(message)) return NO_ACTIVE_TURN;
   if (/\bthread(?:\s+[0-9a-f-]+)?\s+(?:was\s+)?not found\b/i.test(message)) return THREAD_NOT_FOUND;
-  return "codex_error";
+  if (/找不到.+会话|找不到这条对话/.test(message)) return THREAD_NOT_FOUND;
+  return "agent_error";
 }
 
 export function createBridgeError(value, code = "") {
@@ -35,7 +36,7 @@ export function rpcErrorPayload(id, value) {
 
 export function threadInputErrorMessage(value) {
   const code = bridgeErrorCode(value);
-  if (code === THREAD_ACTIVE_WRITER) return "此任务正在另一个 Codex 应用或 CLI 中运行。请先在那里关闭或结束任务，然后重试。";
+  if (code === THREAD_ACTIVE_WRITER) return "此会话正在其他应用或终端中使用。请先在那里结束任务，再重试。";
   if (code === THREAD_NOT_FOUND) return "找不到此任务。请刷新任务列表后重试。";
   if (code === NO_ACTIVE_TURN) return "上一轮已结束，请重新发送。";
   return bridgeErrorMessage(value);

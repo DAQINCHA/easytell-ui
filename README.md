@@ -92,6 +92,21 @@ Pi 管理员可以查看允许的工作区内已有的原生会话。打开历�
 
 `server.js` 按每次请求的 `agent` 参数分发给对应 Agent。管理员共用一次登录，团队端口绑定各自的 Agent。`lib/application.js` 处理登录、团队、文件及会话接口。每个 Agent 有自己的请求队列和事件连接。`lib/agents/` 将原生消息转成统一的会话、轮次、消息和确认请求。浏览器只跟当前地址的 `/api/` 通信。
 
-改布局、交互和皮肤时只改 `public/`。功能开关由后端的 `capabilities` 返回，后端也会拒绝不支持的操作。语法检查使用 `npm run check`。
+改布局、交互和皮肤时只改 `public/`。语法检查使用 `npm run check`。
+
+### 接入另一个 Agent
+
+1. 在 `lib/agents/` 编写适配器。参照 `pi.js` 和 `codex.js`，声明唯一的 `id`、显示名 `name`、默认团队端口 `teamPort`、功能清单 `capabilities` 和创建函数 `create`。在 `registry.js` 的 `engines` 末尾登记。顺序决定默认入口和旧凭据的读取顺序。默认启用全部登记项，指定 `BATON_AGENT` 为某个 ID 可只启动该项。
+2. 创建函数接收工作区检查、个人或团队的上传目录查询、独立数据目录、子进程环境以及消息和连接回调。返回 `status`、`connect`、`close`、`request`、`sendRaw`。连接状态使用 `connecting`、`connected`、`disconnected`。用 `onStatus` 报告变化，连接失效时调用 `onDisconnect` 暂停队列。只在登录后按需启动 CLI。
+3. `request(method, params, team)` 实现模型列表、会话列表、读取、恢复、新建、改名、分轮翻页、发消息和停止。第三个参数区分团队与个人。原生会话目录、读写锁、权限策略和模型选项由适配器负责。可选的 `live` 提供实时快照，`group` 负责项目分组，省略时使用普通历史和工作区。各适配器应为自己的原生会话选择正确的存储位置。
+4. 用 `onMessage` 上报 `{method, params}`。确认请求再带上 `id`，用 `sendRaw` 回答。通知、实时快照、历史翻页统一经过 `lib/agent-protocol.js`。会话需有稳定 ID 和工作区，普通会话默认可发通知。支持子任务时，提供 `isMainThread` 判定主会话，避免重复提醒。
+5. 在 `capabilities` 里仅开启已实现的功能。未声明的开关默认关闭，声明拼错或缺少相关服务方法时启动会报错。网页和 `lib/server-security.js` 使用同一份清单，排队时也检查内层消息。团队和工作区的访问限制仍然生效。复用已有功能无需修改网页，新增交互类型才需要扩展公共界面。
+
+| 数据 | 适配器与网页之间的约定 |
+| --- | --- |
+| 会话与轮次 | 会话使用 `status.type`。每轮有 `id`、`items`、`status`，时间统一提供毫秒值。状态为 `inProgress`、`completed`、`failed` 或 `interrupted`，只有明确完成才自动发送下一条 |
+| 消息与工具 | 用户消息为 `userMessage.content`，回答为 `agentMessage.text`。命令和工具使用 `commandExecution`、`dynamicToolCall` 等，保留工具 ID、状态、输出和原生附加字段。拒绝执行标记为 `declined` |
+| 实时更新 | `turn/started`、`item/started`、`item/agentMessage/delta`、`item/completed`、`turn/completed` 使用稳定的会话、轮次和消息 ID。原生命令没有新一轮时可返回 `{handled:true}` |
+| 错误 | 请求失败返回 `rpc/error`，带 `code` 和 `error` 文本。任务或通知中的 `error` 使用 `{code,message}`。适配器只返回可以展示的错误内容 |
 
 前端与公共服务基于 Codex WebUI 改造，Pi 会话树解析和皮肤配色取自 Easy-Pi。保留原项目的 [MIT 许可](LICENSE) 和 [图标声明](THIRD_PARTY_NOTICES.md)。Easy Baton 使用独立的 B 字形标志。

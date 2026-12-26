@@ -45,6 +45,7 @@ export function currentQueue() {
 }
 
 export function compactBlockReason() {
+  if (!state.config.capabilities.compact) return '当前 Agent 不支持压缩上下文';
   if (!state.active?.id) return '请先打开已有会话，或发送第一条消息';
   if (!state.connected) return '正在连接，请稍后再试';
   const queue = currentQueue();
@@ -56,6 +57,7 @@ export function compactBlockReason() {
 }
 
 export function syncCompactHint() {
+  if (!state.config.capabilities.compact) return;
   const option = $('#composerAutocomplete [data-autocomplete-id="compact"]');
   const button = $('#usageDialog[open] #compactContext');
   if (!option && !button) return;
@@ -99,10 +101,11 @@ export function renderQueue() {
   const running = Boolean(activeTurnId());
   const typing = hasComposerInput();
   const insert = $('#insertNow');
-  insert.hidden = !running || !typing || state.planMode || !!queue?.compacting;
+  const {steer, queue:canQueue} = state.config.capabilities;
+  insert.hidden = !steer || !running || !typing || state.planMode || !!queue?.compacting;
   $('#exitPlan').hidden = !state.planMode;
   $('#pendingAction').textContent = queue?.compacting ? '正在压缩上下文…' :
-    typing && (running || count) ? '发送后排队' : '';
+    typing && (running || count) ? (canQueue ? '发送后排队' : '任务结束后可发送') : '';
   $('#taskState').hidden = !state.planMode && !$('#pendingAction').textContent;
   panel.hidden = !count;
   panel.replaceChildren();
@@ -122,7 +125,7 @@ export function renderQueue() {
     row.append(text);
     if (item.id === queue.sending) row.append('发送中…');
     else {
-      if (running && !item.plan && !queue.compacting) row.append(control('立即插入', 'insert', item.id));
+      if (steer && running && !item.plan && !queue.compacting) row.append(control('立即插入', 'insert', item.id));
       row.append(control('撤回', 'withdraw', item.id));
     }
     panel.append(row);

@@ -46,10 +46,14 @@ function selectedModel() {
   return state.models.find(x => x.model === state.selectedModel)
 }
 
+function needsModelOptions(model) {
+  return Boolean(state.config.capabilities.modelOptions && model?.needsOptions);
+}
+
 export function turnSettingsBlockReason() {
   const model = selectedModel();
   if (!model) return '请等待模型加载完成';
-  if (model.needsOptions) return model.loading ? '正在读取思考强度，请稍后发送' : '思考强度加载失败，请重新选择模型';
+  if (needsModelOptions(model)) return model.loading ? '正在读取思考强度，请稍后发送' : '思考强度加载失败，请重新选择模型';
   if (!state.planMode && waitingForProfile()) return '尚未读取已选权限，请打开权限菜单重试或重新选择';
   return '';
 }
@@ -67,7 +71,7 @@ function renderModels(options) {
     select.append(option);
   }
   const selected = selectedModel();
-  if (selected?.needsOptions && !selected.loading) {
+  if (needsModelOptions(selected) && !selected.loading) {
     selected.loading = rpc('model/list', {model, cwd:state.config.defaultCwd}).then(({data}) => {
       if (data?.[0]?.model !== model || data[0].needsOptions) throw new Error('无法读取该模型的思考强度');
       Object.assign(selected, data[0], {isDefault:false});
@@ -85,8 +89,8 @@ function renderModels(options) {
 }
 
 export function saveThreadModel(threadId, options) {
-  // Pi 的非默认模型会先返回临时的 auto，不能拿它覆盖已保存的强度。
-  if (selectedModel()?.needsOptions) return;
+  // 按需读取的模型选项还未返回时，不能用临时的 auto 覆盖已保存的强度。
+  if (needsModelOptions(selectedModel())) return;
   modelPreferences().save(threadId, {model: state.selectedModel, effort: $('#effortSelect').value}, options);
 }
 
@@ -107,7 +111,7 @@ function syncModelLabel() {
   const model = selectedModel();
   const compact = document.documentElement.classList.contains('mobile-device');
   $('#modelLabel').textContent = modelDisplay(model, compact);
-  $('#effortLabel').textContent = model?.needsOptions
+  $('#effortLabel').textContent = needsModelOptions(model)
     ? (model.loading ? '加载中' : '请重选模型')
     : reasoningLabel($('#effortSelect').value, true)
 }
@@ -170,7 +174,7 @@ function renderModelMenuMain() {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'model-effort-row';
-    button.disabled = !!model?.needsOptions;
+    button.disabled = needsModelOptions(model);
     button.dataset.value = option.value;
     button.setAttribute('aria-checked', String(option.selected));
     button.innerHTML = `<span>${escapeHtml(option.textContent)}</span><span class="model-check">${option.selected ? codexIcon('check') : ''}</span>`;
@@ -403,7 +407,7 @@ function syncPermissionControl() {
 }
 
 function setPermissionMode(mode) {
-  if (!permissionModeAvailable(mode)) return;
+  if (!state.config.capabilities.permissions || !permissionModeAvailable(mode)) return;
   const selected = permissionModeDefinition(mode);
   state.permissionMode = mode;
   agentStorage.setItem('easy-baton-permission-mode', mode);
@@ -413,6 +417,7 @@ function setPermissionMode(mode) {
 }
 
 function openPermissionMenu() {
+  if (!state.config.capabilities.permissions) return;
   closeModelMenu();
   loadPermissionProfiles();
   syncPermissionControl();

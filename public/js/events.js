@@ -22,7 +22,7 @@ import {
   updateThreadName,
   updateSidebarThreadActivity
 } from "./threads.js";
-import { imageCwd, syncWorkedForDivider, turnDurationMs, upsertItem } from "./timeline.js";
+import { imageCwd, syncTurnError, syncWorkedForDivider, turnDurationMs, upsertItem } from "./timeline.js";
 
 let editorRequest = 0;
 function fillExtensionDraft({threadId, text}) {
@@ -42,6 +42,12 @@ function fillExtensionDraft({threadId, text}) {
 }
 
 function onNotification(method, p) {
+  const capabilities = state.config.capabilities;
+  if ((method === 'agent/editorText' || method === 'agent/notice') && !capabilities.extensionUi) return;
+  if (method === 'thread/branch/changed' && !capabilities.nativeTree) return;
+  if (method === 'thread/compacted' && !capabilities.compact) return;
+  if ((method === 'turn/diff/updated' || method.startsWith('item/fileChange/')) && !capabilities.review) return;
+  if (method.startsWith('account/') && !capabilities.account) return;
   if (method === 'agent/editorText') return fillExtensionDraft(p);
   if (method === 'agent/notice') {
     if (!p.threadId || p.threadId === state.active?.id) {
@@ -79,7 +85,7 @@ function onNotification(method, p) {
       refreshThreadsSoon();
       return;
     }
-    if (method.startsWith('item/') || method.startsWith('turn/')) return;
+    if (method === 'error' || method.startsWith('item/') || method.startsWith('turn/')) return;
   }
   resumeFollowingBeforeUpdate();
   if (method === 'thread/compacted') {
@@ -92,7 +98,7 @@ function onNotification(method, p) {
     return;
   }
   if (method === 'account/updated') loadAccount(true);
-  else if (method === 'account/rateLimits/updated' && (!p.rateLimits?.limitId || p.rateLimits.limitId === 'codex')) scheduleAccountUsageRefresh();
+  else if (method === 'account/rateLimits/updated') scheduleAccountUsageRefresh();
   else if (method === 'thread/started') {
     addStartedThread(p.thread);
     renderThreads()
@@ -152,6 +158,7 @@ function onNotification(method, p) {
     if ((!p.threadId || p.threadId === state.active?.id) && (!p.turn?.id || activeTurnId() === p.turn.id)) setActiveTurnId('');
     if (p.turn?.items) for (const i of p.turn.items) upsertItem(i, p.turn.id);
     if (p.turn?.items) showQuestionReplies(p.turn.items);
+    if (p.turn?.id) syncTurnError(p.turn);
     restoreQuestions(p.turn, state.active?.id, true);
     if (p.turn?.id) syncWorkedForDivider(p.turn.id, turnDurationMs(p.turn));
     scheduleActiveThreadSync(0);
@@ -169,7 +176,7 @@ function onNotification(method, p) {
     }
     refreshThreadsSoon();
   }
-  else if (method === 'error') toast(p.error?.message || p.message || '任务出错了');
+  else if (method === 'error') toast(p.error?.message || p.turn?.error?.message || p.message || '任务出错了');
 }
 
 function upsertReasoningDelta(p, field) {
@@ -284,7 +291,7 @@ function resolveServerRequest(id) {
 
 function onServerRequest(req) {
   const kind = requestWaitingState(req);
-  if (!kind) return;
+  if (!kind || (kind !== 'waitingOnUserInput' && !state.config.capabilities.permissions)) return;
   const p = req.params || {};
   if (!pendingApprovals.has(req.id)) {
     pendingApprovals.set(req.id, req);
@@ -309,7 +316,7 @@ function onServerRequest(req) {
     scrollBottom();
     return;
   }
-  const model = buildApprovalModel(req), card = document.createElement('section');
+  const model = buildApprovalModel(req, state.config.agent.name), card = document.createElement('section');
   card.className = 'approval-card';
   card.dataset.codexApprovalSurface = '';
   card.innerHTML = `<div class="approval-content"><div class="approval-identity">${approvalIcon(model.kind)}<span>${escapeHtml(model.identity)}</span></div><div class="approval-title">${escapeHtml(model.title)}</div>${model.subtitle ? `<div class="approval-subtitle">${escapeHtml(shortPath(model.subtitle))}</div>`: ''}${model.reason ? `<div class="approval-reason"><span>原因</span><p>${escapeHtml(model.reason)}</p></div>`: ''}</div><div class="approval-body">${approvalBody(model, p)}</div><div class="approval-actions"><div class="approval-actions-main"></div></div>`;

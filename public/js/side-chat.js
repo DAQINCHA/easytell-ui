@@ -60,6 +60,7 @@ async function connectChat(chat) {
 }
 
 export function openSideChat(initial = '') {
+  if (!state.config.capabilities.sideChat) return false;
   const threadId = state.active?.id;
   if (!threadId || !state.connected) {
     toast(threadId ? '正在连接，请稍后再试' : '请先打开已有会话，或发送第一条消息');

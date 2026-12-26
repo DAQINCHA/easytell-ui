@@ -105,7 +105,7 @@ __STARTUP__
     </div>
     <div class="sidebar-footer">
       <div class="account-menu" id="accountMenu" hidden>
-        <div class="account-menu-identity"><span class="account-avatar account-menu-avatar" id="accountMenuAvatar"></span><span><strong id="accountMenuName">Codex</strong><small id="accountMenuSubtitle"></small></span></div>
+        <div class="account-menu-identity"><span class="account-avatar account-menu-avatar" id="accountMenuAvatar"></span><span><strong id="accountMenuName"></strong><small id="accountMenuSubtitle"></small></span></div>
         <div class="account-menu-separator"></div>
         <div class="account-menu-status"><span class="status-dot" id="statusDot"></span><span id="statusText">正在连接</span></div>
         <button type="button" class="account-menu-row" id="accountLogout" hidden><span class="icon-slot" data-icon="logOut"></span><span>退出登录</span></button>
@@ -115,7 +115,7 @@ __STARTUP__
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>
         </button>
         <div class="account-menu tools-menu" id="toolsMenu" role="group" aria-label="工具与设置" hidden>
-          <button type="button" class="tool-row" id="showArchives" aria-haspopup="dialog" aria-controls="archiveDialog">
+          <button type="button" class="tool-row" id="showArchives" data-capability="archive" aria-haspopup="dialog" aria-controls="archiveDialog">
             <span class="icon-slot" data-icon="archive"></span>已归档
             <span class="tool-value" id="archiveCount">—</span>
           </button>
@@ -165,7 +165,7 @@ __STARTUP__
             </button>
             <div class="tool-options" id="skinOptions" role="group" aria-label="皮肤" hidden></div>
           </div>
-          <div class="account-menu-separator"></div>
+          <div class="account-menu-separator" id="usageSeparator"></div>
           <button type="button" class="tool-row" id="sidebarUsage" aria-haspopup="dialog" aria-controls="usageDialog">
             <span class="icon-slot" data-icon="info"></span><span id="usageLabel">剩余额度</span>
             <span class="tool-value">详情</span><span class="icon-slot" data-icon="chevronRight"></span>
@@ -227,7 +227,7 @@ __STARTUP__
             </div>
             <div class="permission-picker" id="permissionPicker" data-capability="permissions" data-composer-control="approval">
               <button type="button" class="composer-text-button approval-control" id="modeButton" title="更改权限" aria-haspopup="menu" aria-expanded="false"><span class="icon-slot" id="modeIcon"></span><span class="control-label">请求审批</span><span class="icon-slot chevron" data-icon="chevronDown"></span></button>
-              <div class="permission-menu" id="permissionMenu" role="menu" aria-label="Codex 的操作应如何审批？" hidden>
+              <div class="permission-menu" id="permissionMenu" role="menu" aria-label="如何审批操作？" hidden>
                 <div class="permission-options" id="permissionOptions"></div>
               </div>
             </div>
@@ -291,7 +291,7 @@ __STARTUP__
     <section class="review-panel-content" id="reviewPanelContent" role="tabpanel" hidden>
       <div id="changesPanel">
         <div class="change-summary"><span id="changeSummary">暂无更改</span><span class="review-stats" id="reviewStats"></span><button class="icon-button small" title="切换自动换行" id="reviewWrap"><span class="icon-slot" data-icon="wrapText"></span></button><button class="icon-button small" title="折叠所有差异" id="reviewExpand"><span class="icon-slot" data-icon="chevronsUp"></span></button><button class="icon-button small" title="切换到并排差异" id="reviewMode"><span class="icon-slot" data-icon="columns2"></span></button><button class="icon-button small" title="撤销更改" id="reviewPatch"><span class="icon-slot" data-icon="undo"></span></button></div>
-        <div class="change-list" id="changeList"><div class="panel-empty">Codex 所做的更改会显示在这里。</div></div>
+        <div class="change-list" id="changeList"><div class="panel-empty">会话中的文件更改会显示在这里。</div></div>
       </div>
     </section>
     <section class="side-panel-browser" id="browserPanel" role="tabpanel" hidden aria-label="浏览器">
@@ -342,10 +342,10 @@ __STARTUP__
       <dt>上下文用量</dt><dd id="usageContext"></dd>
       <dt>会话编号</dt><dd id="usageThreadId"></dd>
     </dl>
-    <button type="button" id="compactContext" aria-describedby="compactContextHint">
+    <button type="button" id="compactContext" data-capability="compact" aria-describedby="compactContextHint">
       <span class="icon-slot" data-icon="compress"></span>压缩上下文
     </button>
-    <p id="compactContextHint" role="status"></p>
+    <p id="compactContextHint" data-capability="compact" role="status"></p>
   </section>
 </dialog>
 <dialog class="tool-dialog" id="skillDialog" aria-labelledby="skillTitle">
@@ -353,7 +353,7 @@ __STARTUP__
   <section id="skillList"></section>
 </dialog>
 <dialog class="tool-dialog" id="uploadDialog" aria-labelledby="uploadTitle">
-  <header><strong id="uploadTitle">Pi 上传文件</strong><button type="button" data-dismiss>关闭</button></header>
+  <header><strong id="uploadTitle">上传文件</strong><button type="button" data-dismiss>关闭</button></header>
   <p id="uploadStatus" role="status"></p>
   <div id="uploadList"></div>
 </dialog>
@@ -378,7 +378,7 @@ __STARTUP__
       <strong id="teamStatus" role="status"></strong>
       <button type="button" id="toggleTeam"></button>
     </div>
-    <p id="teamWarning">请只向你信任的团队成员开放访问。他们共用你的 Codex 登录和额度，可以查看和使用你的全部任务模板。选择完全访问权限后，他们还能操作工作区以外的文件。</p>
+    <p id="teamWarning"></p>
     <div id="teamAddresses"></div>
     <div class="tool-row team-divider">
       <strong>团队密码</strong><button type="button" id="editTeamPassword" aria-expanded="false" aria-controls="teamPasswordForm">设置密码</button>
@@ -424,10 +424,10 @@ __STARTUP__
     <button type="button" id="renameSession"><span class="icon-slot" data-icon="pencil"></span>修改会话名</button>
     <button type="button" id="moveSession" hidden><span class="icon-slot" data-icon="folderOpen"></span>移至文件夹</button>
     <button type="button" id="showVersions" hidden><span class="icon-slot" data-icon="gitBranch"></span>历史版本和分支</button>
-    <button type="button" id="exportMarkdown"><span class="icon-slot" data-icon="file"></span>导出 Markdown</button>
-    <button type="button" id="exportHtml"><span class="icon-slot" data-icon="globe"></span>导出离线网页</button>
-    <button type="button" id="archiveSession"><span class="icon-slot" data-icon="archive"></span>归档</button>
-    <hr>
+    <button type="button" id="exportMarkdown" data-capability="export"><span class="icon-slot" data-icon="file"></span>导出 Markdown</button>
+    <button type="button" id="exportHtml" data-capability="export"><span class="icon-slot" data-icon="globe"></span>导出离线网页</button>
+    <button type="button" id="archiveSession" data-capability="archive"><span class="icon-slot" data-icon="archive"></span>归档</button>
+    <hr data-capability="deleteThread">
     <button type="button" id="deleteSession" data-capability="deleteThread" class="destructive"><span class="icon-slot" data-icon="trash"></span>删除</button>
   </div>
 </dialog>
@@ -498,7 +498,7 @@ __STARTUP__
 </dialog>
 <dialog class="permission-confirm-dialog" id="fullAccessDialog" aria-labelledby="fullAccessTitle">
   <form method="dialog" class="permission-confirm-card">
-    <div class="permission-confirm-head"><span class="icon-slot" data-icon="triangleAlert"></span><div><strong id="fullAccessTitle">启用完全访问权限？</strong><p>Codex 无需再次获得许可，即可运行命令、使用互联网，并在这台电脑的任意位置创建和编辑文件。</p></div></div>
+    <div class="permission-confirm-head"><span class="icon-slot" data-icon="triangleAlert"></span><div><strong id="fullAccessTitle">启用完全访问权限？</strong><p>启用后，当前 Agent 无需再次获得许可，即可运行命令、使用互联网，并在这台电脑的任意位置创建和编辑文件。</p></div></div>
     <div class="permission-risk-list">
       <div><span class="icon-slot" data-icon="file"></span><span><strong>文件和文件夹</strong><small>读取、创建、修改、上传或删除这台电脑任意位置的文件</small></span></div>
       <div><span class="icon-slot" data-icon="terminal"></span><span><strong>终端命令</strong><small>运行命令、安装软件和更改系统设置</small></span></div>

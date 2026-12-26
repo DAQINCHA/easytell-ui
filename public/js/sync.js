@@ -164,7 +164,8 @@ function syncComposerSubmitState() {
   renderQueue();
   const button = $('#sendButton');
   if (!button) return;
-  const mode = activeTurnId() ? (hasComposerInput() ? 'queue' : 'stop') : 'send', label = mode === 'stop' ? '停止' : mode === 'queue' ? '加入队列' : '发送消息';
+  const mode = activeTurnId() ? (state.config.capabilities.queue && hasComposerInput() ? 'queue' : 'stop') : 'send';
+  const label = mode === 'stop' ? '停止' : mode === 'queue' ? '加入队列' : '发送消息';
   button.dataset.submitMode = mode;
   button.classList.toggle('stop', mode === 'stop');
   button.classList.toggle('steer', mode === 'queue');

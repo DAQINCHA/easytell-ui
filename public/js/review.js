@@ -30,7 +30,7 @@ function diffForTurn(turnId) {
 }
 
 function recordTurnReview(turnId, raw, source = 'fileChange') {
-  if (!turnId || !raw) return null;
+  if (!state.config.capabilities.review || !turnId || !raw) return null;
   const review = parseUnifiedDiff(raw);
   if (!review.hasChanges) return null;
   review.turnId = turnId;
@@ -129,13 +129,13 @@ function renderChanges() {
     el.innerHTML = `<div class="change-path">${icons.file}<span>${escapeHtml(shortPath(path))}</span></div><div class="change-stats"><span class="plus">+${ch.additions || 0}</span> <span class="minus">−${ch.deletions || 0}</span></div>`;
     list.append(el)
   }
-  if (!state.changes.size) list.innerHTML = '<div class="panel-empty">Codex 所做的更改会显示在这里。</div>';
+  if (!state.changes.size) list.innerHTML = '<div class="panel-empty">会话中的文件更改会显示在这里。</div>';
   syncReviewControls(null)
 }
 
 async function applyActiveReviewPatch() {
   const review = state.activeReview;
-  if (applyingPatch || !review?.turnId || !state.active?.id) return;
+  if (!state.config.capabilities.review || applyingPatch || !review?.turnId || !state.active?.id) return;
   applyingPatch = true;
   const action = reviewPatchState, button = $('#reviewPatch');
   button.disabled = true;

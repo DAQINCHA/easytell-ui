@@ -76,7 +76,7 @@ async function showVersions(id, versions) {
   dialog.showModal();
   if (tree.hidden) return;
   const note = document.createElement('p');
-  note.textContent = '正在读取 Pi 会话树…';
+  note.textContent = '正在读取会话树…';
   tree.append(note);
   const current = () => dialog.open && note.parentElement === tree;
   try {
@@ -115,7 +115,7 @@ async function showVersions(id, versions) {
 
 export function sessionOptions(thread, trigger) {
   const {id} = thread;
-  const versions = family(id);
+  const versions = state.config.capabilities.fork ? family(id) : [];
   const pinned = state.library.pins.includes(id);
   $('#pinSession').innerHTML = pinned ? codexIcon('pinOff') + '取消置顶' : codexIcon('pin') + '置顶';
   $('#showVersions').hidden = versions.length < 2 && !state.config.capabilities.nativeTree;
@@ -151,7 +151,7 @@ export function showSidebarMenu(trigger, onAction) {
     const action = event.target.closest('button');
     if (!action && event.target !== dialog) return;
     dialog.close();
-    if (action) onAction(action.id);
+    if (action && !action.hidden && !action.disabled) onAction(action.id);
   };
   dialog.onkeydown = event => {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
@@ -181,12 +181,14 @@ function branchImages(attachments) {
 }
 
 export function historyActions(el, turnId, user, itemId) {
+  const {fork, nativeTree:native} = state.config.capabilities;
+  if (!fork && !native) return;
   let trigger = el.querySelector('.history-actions');
   if (!trigger) {
     trigger = document.createElement('button');
     trigger.type = 'button';
     trigger.className = 'history-actions';
-    trigger.textContent = '编辑 · 重试 · 分支';
+    trigger.textContent = fork ? '编辑 · 重试 · 分支' : '编辑 · 重试';
     el.append(trigger);
   }
   trigger.onclick = () => {
@@ -198,17 +200,19 @@ export function historyActions(el, turnId, user, itemId) {
     field.value = text;
     showMessageAttachments(field, user);
     const hint = $('#versionHint');
-    const native = state.config.capabilities.nativeTree;
-    dialog.querySelector('[data-fork="before"]').hidden = !native;
+    dialog.querySelector('[data-fork="before"]').hidden = !native || !fork;
+    dialog.querySelector('[data-fork="branch"]').hidden = !fork;
     const tree = native ? rpc('host/thread/tree', {threadId}).catch(error => ({error})) : null;
     const entry = state.active.turns?.find(t => t.id === turnId)?.nativeEntryId;
     hint.textContent = native
-      ? '提问前分支会把上面的内容带入新会话，不自动发送。回复后分支会保留这轮回答。编辑并发送和重新生成会保留旧版本，已修改的文件不会回滚。'
+      ? (fork ? '提问前分支会把上面的内容带入新会话，不自动发送。回复后分支会保留这轮回答。' : '') +
+        '编辑并发送和重新生成会保留旧版本，已修改的文件不会回滚。'
       : '保留原会话。重试使用原消息，编辑使用上面的文字。' +
         (state.planMode ? '当前为只读计划模式。' : '将按当前模型和权限执行。');
     for (const button of dialog.querySelectorAll('[data-fork]')) {
       button.disabled = false;
       button.onclick = async function submitVersion() {
+        if (button.hidden) return;
         const kind = button.dataset.fork;
         const before = native && kind === 'before';
         const prompt = kind === 'edit' || before ? field.value.trim() : text;

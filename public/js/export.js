@@ -205,6 +205,7 @@ async function* readTurns(threadId, origin, rpc) {
 
 export async function exportSession(thread, format) {
   const origin = config;
+  if (!origin.capabilities.export) return false;
   const {state, toast} = await import('./context.js');
   if (origin !== config) return false;
   if (busy.has(origin)) {

@@ -4,6 +4,7 @@ import { showReplyVideos } from "./videos.js";
 import { showReplyImages, syncGeneratedImages } from "./reply-media.js";
 import { readUserInput, showMessageAttachments, userInputSummary } from "./attachments.js";
 import { codexIcon } from "../codex-icons.js";
+import { uiError } from "../i18n.js";
 import { summarizeActivity } from "../codex-surfaces.js";
 import { agentMessageText, questionReplies, renderAssistantMarkdown, renderFileMarkdown, renderFileReference, renderItemImages } from "../rendering.js";
 import { showPlanAnswers, showQuestionRecord, showQuestionReplies } from "./questions.js";
@@ -101,6 +102,23 @@ function clearTurnPlaceholder(root) {
   root.querySelector(':scope > [data-notice]')?.remove();
 }
 
+export function syncTurnError(turn, root = $('#conversation')) {
+  const message = turn.error?.message;
+  let note = state.turns.get(turn.id)?.querySelector('[data-turn-error]');
+  if (!message || turn.items?.some(item => item.type === 'agentMessage' && item.text === message)) {
+    note?.remove();
+    return;
+  }
+  if (!note) {
+    clearTurnPlaceholder(root);
+    note = document.createElement('p');
+    note.dataset.turnError = '';
+    note.className = 'message-text';
+    ensureTurnTimeline(turn.id, root).querySelector('.turn-final-slot').append(note);
+  }
+  note.textContent = uiError(message);
+}
+
 function renderTurn(turn, root = $('#conversation'), preserveItems = null, previousTurn) {
   if (turn.items?.length) clearTurnPlaceholder(root);
   const stream = state.turns.get(turn.id)?.querySelector('.turn-event-stream');
@@ -133,9 +151,10 @@ function renderTurn(turn, root = $('#conversation'), preserveItems = null, previ
     const el = upsertItem(item, turn.id, root, changed, steering);
     if (el) events?.add(el);
   }
-  if (hasFileChanges) syncTurnReviewFromItems(turn.id);
+  if (hasFileChanges && state.config.capabilities.review) syncTurnReviewFromItems(turn.id);
+  syncTurnError(turn, root);
   showQuestionReplies(turn.items || [], previousTurn?.items);
-  showPlanAnswers(turn.id);
+  if (state.config.capabilities.plan) showPlanAnswers(turn.id);
   if (stream && !preserveItems) reconcileTurnStream(turn.id, stream, events, changed);
   // 一整轮排好顺序后再统计每组，避免每插入一条命令就重算整组。
   for (const group of changed) updateActivitySummary(group);
@@ -334,6 +353,11 @@ function renderSideTasks() {
 }
 
 function upsertItem(item, turnId, root = $('#conversation'), changed = null, steering) {
+  const capabilities = state.config.capabilities;
+  if (item.type === 'imageGeneration' && !capabilities.generatedImages) return;
+  if (item.type === 'fileChange' && !capabilities.review) return;
+  if (item.type === 'plan' && !capabilities.plan) return;
+  if ((item.type === 'collabAgentToolCall' || item.type === 'subAgentActivity') && !capabilities.subagents) return;
   const live = !changed;
   if (item.type === 'reasoning') {
     const previous = state.activityItems.get(turnId)?.get(String(item.id));
@@ -427,7 +451,7 @@ function upsertItem(item, turnId, root = $('#conversation'), changed = null, ste
         renderItemImages(item, {cwd, threadId, className:'message-image-grid structured-message-images'});
       if (item.status !== 'inProgress') {
         showReplyImages(body, text, cwd, threadId);
-        syncGeneratedImages(timeline);
+        if (capabilities.generatedImages) syncGeneratedImages(timeline);
         void showReplyVideos(body, text, cwd);
       }
     }
@@ -440,7 +464,7 @@ function upsertItem(item, turnId, root = $('#conversation'), changed = null, ste
     el.innerHTML = html || `<div class="generated-image-pending ${pending ? 'loading-shimmer' : ''}">${label}</div>`;
     syncGeneratedImages(state.turns.get(turnId));
   }
-  if (item.type === 'fileChange') {
+  if (item.type === 'fileChange' && capabilities.review) {
     for (const ch of item.changes || []) {
       const path = ch.path || ch.filePath || '已更改的文件';
       state.changes.set(path, ch)
@@ -448,7 +472,7 @@ function upsertItem(item, turnId, root = $('#conversation'), changed = null, ste
     if (live) syncTurnReviewFromItems(turnId);
   }
   if (item.type === 'dynamicToolCall' && item.status === 'completed' && item.filePath &&
-      state.config.capabilities.nativeCommands) addWrittenFile(state.turns.get(turnId), item);
+      capabilities.fileSummary) addWrittenFile(state.turns.get(turnId), item);
   if (item.type === 'collabAgentToolCall' || item.type === 'subAgentActivity') updateSideTasks(item)
   if (live) scrollBottom();
   return row || el;

@@ -181,11 +181,11 @@ function cachedThread(threadId) {
 
 export async function notifyPending(threadId, kind, id, stillPending) {
   const origin = state;
-  if (!$('#notifyBanner').checked || state.sideTasks.has(threadId)) return;
+  if (!$('#notifyBanner').checked) return;
   const thread = await notificationThread(threadId, rpc, cachedThread(threadId));
   if (origin !== state || !thread) return;
   scheduleNotice(() => {
-    if (origin !== state || !$('#notifyBanner').checked || state.sideTasks.has(threadId) || !stillPending() || !claimNotice(id)) return;
+    if (origin !== state || !$('#notifyBanner').checked || !stillPending() || !claimNotice(id)) return;
     showBanner(thread, waitingStates[kind].label + ' · ' + threadWorkspaceName(thread), kind, id);
   });
 }
@@ -199,7 +199,7 @@ export function clearPendingBanner(id) {
 export async function notifyTaskCompleted(params) {
   const origin = state;
   const {threadId, turn} = params;
-  if ($('#taskNotifications').dataset.enabled !== 'true' || state.sideTasks.has(threadId)) return;
+  if ($('#taskNotifications').dataset.enabled !== 'true') return;
   const thread = await taskNotificationThread(params, rpc, cachedThread(threadId));
   if (origin !== state || !thread) return;
   const id = thread.id + ':' + turn.id;
@@ -208,7 +208,7 @@ export async function notifyTaskCompleted(params) {
   const label = (failed ? '任务失败' : '任务完成') + ' · ' + workspace;
   const title = thread.name?.trim() || '新对话';
   scheduleNotice(() => {
-    if (origin !== state || $('#taskNotifications').dataset.enabled !== 'true' || state.sideTasks.has(threadId) || !claimNotice(id)) return;
+    if (origin !== state || $('#taskNotifications').dataset.enabled !== 'true' || !claimNotice(id)) return;
     if ($('#notifySound').checked) {
       try { playSound(failed) } catch {}
     }

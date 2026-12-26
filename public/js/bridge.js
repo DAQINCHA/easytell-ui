@@ -126,6 +126,12 @@ function reconcileApprovals(requests) {
   for (const req of requests) onServerRequest(req);
 }
 
+// 压缩和排队共用状态流，Agent 可单独支持其中一项。
+function queueState(row) {
+  const {queue, compact} = config.capabilities;
+  return {...row, items:queue ? row.items : [], compacting:compact && row.compacting};
+}
+
 function handle(message) {
   if (message.type === 'host/workspaces') return updateTeamWorkspaces(message);
   if (message.type === 'host/signedOut') {
@@ -139,13 +145,14 @@ function handle(message) {
     return;
   }
   if (message.type === 'host/queues') {
-    state.queues = new Map(message.queues.map(row => [row.threadId, row]));
+    state.queues = new Map(message.queues.map(queueState).filter(row => row.items.length || row.compacting)
+      .map(row => [row.threadId, row]));
     discardSentDrafts();
     renderQueue();
     return;
   }
   if (message.type === 'host/queue') {
-    const queue = message.queue;
+    const queue = queueState(message.queue);
     if (queue.items.length || queue.compacting) state.queues.set(queue.threadId, queue);
     else state.queues.delete(queue.threadId);
     discardSentDrafts();

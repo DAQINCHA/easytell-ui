@@ -256,6 +256,7 @@ function setSidePanelView(view, title) {
 }
 
 function openReviewPanel(review = null) {
+  if (!state.config.capabilities.review) return;
   state.activeReview = review || [...state.turnDiffs.values()].at(-1) || state.activeReview;
   setSidePanelOpen(true, false);
   setSidePanelView('review', '审阅')
@@ -336,6 +337,7 @@ function renderSideFiles(force = false) {
 }
 
 function openUtilityPanel(kind) {
+  if (kind === 'side-task' && !state.config.capabilities.subagents) return;
   if (kind === 'side-chat') return openSideChat();
   if (kind === 'browser') {
     openBrowserPanel();

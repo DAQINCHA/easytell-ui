@@ -191,7 +191,7 @@ export function renderThreadTitle() {
   if (document.title !== tab) document.title = tab;
   const hasMessages = thread?.preview?.trim() || state.items.size || thread?.turns?.some(turn =>
     turn.items?.some(item => item.type === 'userMessage' || item.type === 'agentMessage'));
-  button.hidden = !state.config.regenerateTitle || !thread?.id || thread.ephemeral || !(pending || hasMessages);
+  button.hidden = !state.config.capabilities.regenerateTitle || !thread?.id || thread.ephemeral || !(pending || hasMessages);
   button.disabled = pending;
 }
 
@@ -396,6 +396,7 @@ function removeFromSidebar(id) {
 }
 
 async function archiveThread(thread) {
+  if (!state.config.capabilities.archive) return;
   const id = thread.id;
   if (thread.status?.type === 'active') return toast('请等待当前任务结束后再归档');
   if (state.queues.has(id)) return toast('请先处理会话中的队列或压缩操作');
@@ -413,6 +414,7 @@ async function archiveThread(thread) {
 }
 
 async function deleteThread(thread) {
+  if (!state.config.capabilities.deleteThread) return;
   if (!thread?.id) return;
   const title = titleOf(thread);
   if (!confirm(`删除“${title}”？这将永久删除此会话及其子会话。`)) return;

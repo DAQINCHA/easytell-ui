@@ -1,19 +1,12 @@
 import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { createApplication } from "./lib/application.js";
-import { createCodexAgent } from "./lib/agents/codex.js";
-import { createPiAgent } from "./lib/agents/pi.js";
+import { engines, selectEngines } from "./lib/agents/registry.js";
 import { createAdminLogin } from "./lib/password-store.js";
 import { createTemplateStore } from "./lib/library.js";
 import { networkListeners } from "./lib/server-security.js";
 
-const engines = [
-  { id:"codex", name:"Codex", create:createCodexAgent, teamPort:8912 },
-  { id:"pi", name:"Pi", create:createPiAgent, teamPort:8914 },
-];
-const choice = process.env.BATON_AGENT || "both";
-const enabled = engines.filter(agent => choice === "both" || agent.id === choice);
-if (!enabled.length) throw new Error("BATON_AGENT 可选 both、codex 或 pi");
+const enabled = selectEngines(process.env.BATON_AGENT || "both");
 const port = Number(process.env.BATON_PORT || process.env.PORT ||
   process.env["BATON_" + enabled[0].id.toUpperCase() + "_PORT"] || 8911);
 const used = new Set();
@@ -33,6 +26,9 @@ for (const engine of enabled) {
 }
 
 const apps = new Map();
+// 不允许从另一个 Agent 的普通文件接口绕过生成图的会话归属检查。
+const reservedRoots = engines.flatMap(engine => engine.protectedRoots?.() || []);
+const protectedRoots = () => [...reservedRoots, ...[...apps.values()].flatMap(app => app.protectedRoots())];
 const admin = createAdminLogin(root, enabled);
 const templates = createTemplateStore(root, engines);
 const entrances = [];
@@ -96,7 +92,7 @@ try {
   for (const engine of enabled) {
     const app = createApplication({
       engine, entrances, appRoot:import.meta.dirname, dataDir:resolve(root, engine.id),
-      admin, templates, port, listeners, listenTeam:number => listen(number, engine.id),
+      admin, templates, port, listeners, protectedRoots, listenTeam:number => listen(number, engine.id),
     });
     apps.set(engine.id, app);
     entrances.push(app.entrance);

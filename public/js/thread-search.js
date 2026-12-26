@@ -149,7 +149,8 @@ export function initThreadSearch(openArchives) {
           const page = await response.json();
           if (signal.aborted) return;
           if (!response.ok) throw new Error(page.error || '搜索失败');
-          list.append(...page.items.map(hit => resultRow(hit, query, openArchives)));
+          const items = state.config.capabilities.archive ? page.items : page.items.filter(hit => !hit.archived);
+          list.append(...items.map(hit => resultRow(hit, query, openArchives)));
           skipped += page.skipped;
           cursor = page.nextCursor;
         } while (cursor && list.childElementCount - before < 15);

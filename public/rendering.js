@@ -1,4 +1,4 @@
-import { apiPath, workspaceUploadPath } from './js/access.js';
+import { apiPath, config, workspaceUploadPath } from './js/access.js';
 import { isShareAddress, sharedMedia } from './js/shared-media.js';
 import { escapeHtml, renderMarkdown, patchMarkdownEl } from "./markdown.js";
 import { codexIcon } from "./codex-icons.js";
@@ -144,7 +144,7 @@ function localFileUrl(endpoint, path, cwd) {
 
 export function localImageUrl(path, cwd, threadId) {
   const url = localFileUrl("/api/images/local", path, cwd);
-  return threadId && /(?:^|[\\/])generated_images[\\/]/.test(path)
+  return config.capabilities?.generatedImages && threadId
     ? url + "&threadId=" + encodeURIComponent(threadId) : url;
 }
 export const localDownloadUrl = (path, cwd) => localFileUrl("/api/files/download", path, cwd);

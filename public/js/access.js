@@ -8,7 +8,7 @@ export function selectAgent(entry) {
   controller.abort();
   controller = new AbortController();
   const {id, name, capabilities, ...settings} = entry;
-  config = {...settings, agent:{id, name}, capabilities, regenerateTitle:capabilities.regenerateTitle, entrances};
+  config = {...settings, agent:{id, name}, capabilities, entrances};
   history.replaceState(null, '', '/?agent=' + encodeURIComponent(id));
 }
 
@@ -28,7 +28,7 @@ export function agentFetch(path, options = {}) {
 // Preserve the old primary origin's keys. Theme and skin use localStorage
 // directly so they are shared by all agents on the same origin.
 export function agentKey(name) {
-  return !config.agent || config.team || config.agent.id === 'codex' ? name : config.agent.id + ':' + name;
+  return (config.team ? '' : config.storagePrefix ?? '') + name;
 }
 export const agentStorage = {
   getItem:key => localStorage.getItem(agentKey(key)),
