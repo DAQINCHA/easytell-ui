@@ -10,6 +10,7 @@ __STARTUP__
 <meta name="apple-mobile-web-app-title" content="Easy Baton">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/assets/icons/baton-180.png">
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/skins.css">
 <script>
@@ -203,6 +204,10 @@ __STARTUP__
       </section>
     </div>
     <div class="composer-dock">
+      <div id="connectionNotice" hidden>
+        <span id="connectionMessage" role="status"></span>
+        <button type="button" id="retryConnection">重试</button>
+      </div>
       <section id="queuePanel" aria-label="待发送消息" hidden></section>
       <section id="questionDeck" aria-label="待回答问题" aria-live="polite"></section>
       <form class="composer" id="composer">

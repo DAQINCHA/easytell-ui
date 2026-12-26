@@ -4,7 +4,7 @@ import { rpc } from "./bridge.js";
 import { openThread, openBranch } from "./history.js";
 import { archiveThread, deleteThread, titleOf, updateThreadName } from "./threads.js";
 import { activeTurnId, resizePrompt } from "./sync.js";
-import { renderContextTray, sendDraft, retryNativeTurn, queueAttachmentUploads } from "./composer.js";
+import { canSwitchWithAttachments, renderContextTray, sendDraft, retryNativeTurn, queueAttachmentUploads } from "./composer.js";
 import { currentQueue } from "./queue.js";
 import { appendWithdrawnDraft } from "./drafts.js";
 import { buildUserInput, showMessageAttachments } from "./attachments.js";
@@ -92,6 +92,7 @@ async function showVersions(id, versions) {
       button.append(label, text);
       button.disabled = branch.current;
       button.onclick = async () => {
+        if (!canSwitchWithAttachments(note)) return;
         const choices = tree.querySelectorAll('button:enabled');
         choices.forEach(choice => choice.disabled = true);
         try {
@@ -212,7 +213,7 @@ export function historyActions(el, turnId, user, itemId) {
     for (const button of dialog.querySelectorAll('[data-fork]')) {
       button.disabled = false;
       button.onclick = async function submitVersion() {
-        if (button.hidden) return;
+        if (button.hidden || !canSwitchWithAttachments(hint)) return;
         const kind = button.dataset.fork;
         const before = native && kind === 'before';
         const prompt = kind === 'edit' || before ? field.value.trim() : text;

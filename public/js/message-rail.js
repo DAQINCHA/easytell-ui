@@ -41,12 +41,12 @@ function preview(target) {
 }
 
 // 首屏已有完整消息。旧记录只保留定位信息和预览，不提前渲染工具输出或图片。
-async function readMessageIndex(history) {
+async function readMessageIndex(history, signal) {
   const pages = [];
   let cursor = history.cursor;
   while (cursor && state.turnWindow === history) {
-    const page = await historyPage(history.threadId, cursor, 'summary');
-    if (state.turnWindow !== history) return;
+    const page = await historyPage(history.threadId, cursor, 'summary', {signal});
+    if (signal.aborted || state.turnWindow !== history) return;
     const entries = [];
     for (const turn of page.turns) {
       let ordinal = 0;
@@ -66,7 +66,22 @@ export function initMessageRail() {
   const root = $('#conversation'), rail = $('#messageRail');
   const ticks = rail.querySelector('.rail-ticks'), tip = rail.querySelector('.rail-tip');
   let targets = [], active = null;
-  let indexedHistory = null, earlier = null;
+  let indexedHistory = null, earlier = null, indexRequest;
+  // 与 .message-rail 的媒体和容器条件一致。手机和窄窗口不预读历史、不生成隐藏刻度。
+  const desktop = matchMedia('(min-width:721px) and (hover:hover)');
+  let visible = false;
+  function syncVisibility() {
+    const show = desktop.matches && rail.parentElement.clientWidth >= 640;
+    if (show === visible) return;
+    visible = show;
+    if (visible) return render();
+    indexRequest?.abort();
+    indexedHistory = earlier = null;
+    clearPreview();
+    targets = [];
+    ticks.replaceChildren();
+    rail.hidden = true;
+  }
 
   function clearPreview() {
     active?.classList.remove('hot');
@@ -110,15 +125,19 @@ export function initMessageRail() {
   }
 
   function render() {
+    if (!visible) return;
     const history = state.turnWindow;
     // 一次跳转可能跨多页，保持鼠标下的刻度不动，结束时再统一更新。
     if (history && history === indexedHistory && rail.hasAttribute('aria-busy')) return;
     if (indexedHistory !== history) {
+      indexRequest?.abort();
       indexedHistory = history;
       earlier = null;
-      if (history && matchMedia('(hover:hover)').matches) {
-        readMessageIndex(history).then(entries => {
-          if (state.turnWindow !== history || !entries?.length) return;
+      if (history) {
+        indexRequest = new AbortController();
+        const {signal} = indexRequest;
+        readMessageIndex(history, signal).then(entries => {
+          if (signal.aborted || state.turnWindow !== history || !entries?.length) return;
           earlier = entries;
           render();
         }).catch(() => {
@@ -172,12 +191,14 @@ export function initMessageRail() {
   addEventListener('keydown', event => {
     if (!event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || event.defaultPrevented || event.isComposing) return;
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
-    if (!targets.length || root.closest('[inert]') || $('dialog[open]') ||
+    if (root.closest('[inert]') || $('dialog[open]') ||
         document.activeElement?.closest('input, textarea, select, [contenteditable], aside, .composer-dock')) return;
+    // 窄窗口仍支持键盘跳转，只在使用快捷键时读取当前消息。
+    const messages = visible ? targets : [...root.querySelectorAll('.load-older, .user-turn')];
     const line = root.getBoundingClientRect().top + jumpInset;
     const target = event.key === 'ArrowUp'
-      ? targets.findLast(node => node.turnId || node.classList.contains('load-older') || node.getBoundingClientRect().top < line - 1)
-      : targets.find(node => !node.turnId && node.classList.contains('user-turn') && node.getBoundingClientRect().top > line + 1);
+      ? messages.findLast(node => node.turnId || node.classList.contains('load-older') || node.getBoundingClientRect().top < line - 1)
+      : messages.find(node => !node.turnId && node.classList.contains('user-turn') && node.getBoundingClientRect().top > line + 1);
     if (!target) return;
     event.preventDefault();
     jump(target);
@@ -185,8 +206,10 @@ export function initMessageRail() {
 
   // 只响应消息的增删和排序，忽略逐字输出的正文变化。
   new MutationObserver(records => {
-    if (records.some(({target}) => target === root || target.classList.contains('turn-event-stream'))) render();
+    if (visible && records.some(({target}) => target === root || target.classList.contains('turn-event-stream'))) render();
   }).observe(root, {childList:true, subtree:true});
   renderAfterJump = render;
-  render();
+  desktop.addEventListener('change', syncVisibility);
+  new ResizeObserver(syncVisibility).observe(rail.parentElement);
+  syncVisibility();
 }

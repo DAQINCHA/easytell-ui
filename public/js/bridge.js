@@ -42,7 +42,21 @@ export function disconnect() {
   state.events?.close();
   state.events = null;
   state.connected = false;
+  $('#connectionNotice').hidden = true;
   pendingApprovals.clear();
+}
+
+function connectionLost() {
+  if (!state.events) return;
+  setActivityOnline(false);
+  state.connected = false;
+  const message = navigator.onLine ? '连接中断，正在重连' : '网络已断开，可继续写草稿';
+  $('#connectionMessage').textContent = message;
+  $('#connectionNotice').hidden = false;
+  $('#retryConnection').disabled = false;
+  setStatus('error', message);
+  syncComposerSubmitState();
+  syncTurnWorkingIndicator();
 }
 
 function connect() {
@@ -51,18 +65,16 @@ function connect() {
   const events = new EventSource(apiPath('/api/events'));
   state.events = events;
   events.onopen = () => {
-    if (events === state.events) setActivityOnline(true);
+    if (events !== state.events) return;
+    $('#connectionNotice').hidden = true;
+    setActivityOnline(true);
   };
   events.onmessage = event => {
     if (events === state.events) handle(JSON.parse(event.data));
   };
   events.onerror = () => {
     if (events !== state.events) return;
-    setActivityOnline(false);
-    state.connected = false;
-    setStatus('connecting', '正在连接 ' + config.agent.name);
-    syncComposerSubmitState();
-    syncTurnWorkingIndicator();
+    connectionLost();
     // Network errors retry automatically. A rejected HTTP response closes the stream.
     if (events.readyState === EventSource.CLOSED) {
       retryTimer = setTimeout(async () => {
@@ -82,21 +94,19 @@ function connect() {
 export function reconnect() {
   if (!state.events) return;
   state.connected = false;
-  setStatus('connecting', '正在连接 ' + config.agent.name);
+  if ($('#connectionNotice').hidden) setStatus('connecting', '正在连接 ' + config.agent.name);
+  else {
+    $('#connectionMessage').textContent = '正在重新连接…';
+    $('#retryConnection').disabled = true;
+  }
   syncComposerSubmitState();
   syncTurnWorkingIndicator();
   connect();
 }
 
 window.addEventListener('online', reconnect);
-window.addEventListener('offline', () => {
-  if (!state.events) return;
-  setActivityOnline(false);
-  state.connected = false;
-  setStatus('connecting', '网络已断开，等待重连');
-  syncComposerSubmitState();
-  syncTurnWorkingIndicator();
-});
+window.addEventListener('offline', connectionLost);
+$('#retryConnection').onclick = reconnect;
 
 // Let a pending edit finish before switching, especially a queue withdrawal
 // whose reply is the only remaining copy of the original draft.

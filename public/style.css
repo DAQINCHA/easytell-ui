@@ -125,7 +125,7 @@ body.side-panel-open{--changes-w:var(--right-panel-size)}
   --app-panel:var(--app-main);
   --app-text:#0d0d0d;
   --app-text-secondary:color-mix(in srgb,var(--app-text) 65%,transparent);
-  --app-text-tertiary:color-mix(in srgb,var(--app-text) 52%,transparent);
+  --app-text-tertiary:color-mix(in srgb,var(--app-text) 58%,transparent);
   --app-border:color-mix(in oklab,var(--app-text) 5%,transparent);
   --app-border-default:color-mix(in oklab,var(--app-text) 8%,transparent);
   --app-fog:color-mix(in oklab,var(--app-text) 2.5%,transparent);
@@ -984,7 +984,8 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
 .thread-status:empty{display:none}
 .sidebar-project-group[data-project="__pinned__"] .thread-status{top:7px}
 .thread-status svg{stroke-width:2}
-.thread-status .thread-working-spinner{width:12px;height:12px}
+:is(.thread-status,.group-status) .thread-working-spinner{width:12px;height:12px}
+.group-status,.group-status .icon-slot,.group-status svg{width:16px;min-width:16px;height:16px}
 .session-options{display:grid;place-items:center;flex:0 0 26px;height:26px;border-radius:7px;color:var(--app-text-secondary);opacity:0}
 .thread-item:is(:hover,:focus-within) .session-options,.session-options[aria-expanded=true]{opacity:1}
 .session-options:is(:hover,:focus-visible,[aria-expanded=true]){background:var(--app-hover);color:var(--app-text)}
@@ -1420,6 +1421,19 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
     --codex-chat-font-size:16px;
   }
   .mobile-device .app-shell { grid-template-rows:var(--phone-header) minmax(0,1fr) }
+  /* 由同一层带动顶栏、侧栏和旁聊，避免浏览器为光标平移页面后再次扣除键盘高度。 */
+  .mobile-device .app-shell.keyboard-open {
+    position:fixed; inset:0 0 auto; height:var(--visible-height);
+    transform:translateY(var(--visible-top));
+  }
+  .keyboard-open :is(.conversation-shell,.side-chat) { overflow-y:auto; overscroll-behavior:contain }
+  .keyboard-open .side-chat-empty { min-height:0; overflow:auto }
+  .keyboard-open #prompt { max-height:min(190px,calc(var(--visible-height) * .3)) }
+  .keyboard-open #sidePrompt { max-height:min(180px,calc(var(--visible-height) * .24)) }
+  .keyboard-open .composer-context-tray:not([hidden]) { max-height:calc(var(--visible-height) * .18); overflow-y:auto }
+  .keyboard-open #queuePanel { max-height:calc(var(--visible-height) * .2) }
+  .keyboard-open .question-card { max-height:calc(var(--visible-height) * .4) }
+  .keyboard-open .composer-autocomplete { max-height:min(360px,calc(var(--visible-height) * .4)) }
   .mobile-device .topbar {
     position:fixed; inset:0 0 auto; width:100%; max-width:none; height:var(--phone-header);
     margin:0; padding:var(--top-safe) env(safe-area-inset-right) 0 env(safe-area-inset-left);
@@ -1558,8 +1572,8 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
 .task-banner-open:hover { background:var(--app-hover) }
 .task-banner-open .icon-slot { color:var(--app-success) }
 .task-banner[data-state=failed] .task-banner-open .icon-slot { color:var(--app-danger) }
-.thread-status[data-state=waitingOnApproval], .task-banner[data-state=waitingOnApproval] .task-banner-open .icon-slot { color:var(--app-approval) }
-.thread-status[data-state=waitingOnUserInput], .task-banner[data-state=waitingOnUserInput] .task-banner-open .icon-slot { color:var(--app-link) }
+:is(.thread-status,.group-status)[data-state=waitingOnApproval], .task-banner[data-state=waitingOnApproval] .task-banner-open .icon-slot { color:var(--app-approval) }
+:is(.thread-status,.group-status)[data-state=waitingOnUserInput], .task-banner[data-state=waitingOnUserInput] .task-banner-open .icon-slot { color:var(--app-link) }
 .task-banner-open span:last-child { min-width:0 }
 .task-banner strong, .task-banner small { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
 .task-banner button:focus-visible { outline:2px solid var(--app-link); outline-offset:1px }

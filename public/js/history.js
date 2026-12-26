@@ -10,7 +10,7 @@ import { DEFAULT_TURN_PAGE_SIZE } from "../ui-core.js";
 import { beginPending, endPending, revealScene } from "../ui-motion.js";
 import { $, state, toast } from "./context.js";
 import { pendingApprovals, rpc } from "./bridge.js";
-import { beginComposerDraft, closeComposerAutocomplete, restoreComposerDraft } from "./composer.js";
+import { beginComposerDraft, canSwitchWithAttachments, closeComposerAutocomplete, restoreComposerDraft } from "./composer.js";
 import { onServerRequest } from "./events.js";
 import { clearPendingQuestions, showQuestionReplies } from "./questions.js";
 import { renderContextUsage, saveThreadModel } from "./models.js";
@@ -413,6 +413,7 @@ export function openBranch(thread) {
 }
 
 async function openThread(id, fallbackSummary = null, {scrollToEnd = true, sidebarRow, metadata, position} = {}) {
+  if (!canSwitchWithAttachments()) return false;
   if (position?.threadId !== id) position = null;
   if (!position) state.resumePosition = null;
   setMobileSidebarOpen(false);
@@ -454,7 +455,8 @@ async function openThread(id, fallbackSummary = null, {scrollToEnd = true, sideb
   });
   try {
     const result = await opening;
-    if (signal.aborted) return false;
+    // 等待历史返回时，用户可能又在原会话里添加了附件。
+    if (signal.aborted || (!provisional && !canSwitchWithAttachments())) return false;
     const latest = state.threads.find(item => item.id === id);
     const thread = withSidebarProject({...(latest ?? summary), ...result.thread});
     if (summary && latest && latest.name !== openingName) thread.name = latest.name;

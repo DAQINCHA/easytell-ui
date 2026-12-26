@@ -226,12 +226,16 @@ function agentMessageIdFamily(id) {
   return /^item[-_]/.test(value) ? 'app' : /^(?:msg_|host-message-)/.test(value) ? 'rollout' : ''
 }
 
+// 实时事件和历史快照可能给同一条回复分配不同 ID。只查本轮，随时间线节点一起释放。
+const repliesByTurn = new WeakMap();
+
 function claimEquivalentAgentMessage(item, turnId) {
   const family = agentMessageIdFamily(item.id);
-  if (!family) return null;
+  const replies = repliesByTurn.get(state.turns.get(turnId));
+  if (!family || !replies) return null;
   const text = agentMessageText(item, ''), commentary = item.phase === 'commentary';
-  for (const[id, node]of state.items) {
-    if (agentMessageIdFamily(id) === family || node.closest('[data-turn-id]')?.dataset.turnId !== turnId) continue;
+  for (const [id, node] of replies) {
+    if (agentMessageIdFamily(id) === family || state.items.get(id) !== node || node.closest('[data-turn-id]')?.dataset.turnId !== turnId) continue;
     const body = node.querySelector('.message-text'), existingCommentary = node.dataset.localConversationCommentary !== undefined;
     if (existingCommentary === commentary && body?.dataset.raw === text) {
       state.items.set(item.id, node);
@@ -242,6 +246,8 @@ function claimEquivalentAgentMessage(item, turnId) {
 }
 
 function placeAgentMessage(el, item, timeline) {
+  if (!repliesByTurn.has(timeline)) repliesByTurn.set(timeline, new Map());
+  repliesByTurn.get(timeline).set(item.id, el);
   // 提问有时也标为 final_answer，始终留在提问当时的位置。
   const commentary = item.phase === 'commentary' || item.questions?.length || el.querySelector('.question-record');
   const slot = timeline.querySelector(commentary ? '.turn-event-stream' : '.turn-final-slot');
@@ -400,10 +406,8 @@ function upsertItem(item, turnId, root = $('#conversation'), changed = null, ste
       placeUserMessage(el, turnId, root, steering)
     }
     else if (item.type === 'agentMessage') {
-      const timeline = ensureTurnTimeline(turnId, root);
       el = document.createElement('div');
       el.innerHTML = '<div class="message-text"></div>';
-      placeAgentMessage(el, item, timeline)
     }
     else if (item.type === 'imageGeneration') {
       const timeline = ensureTurnTimeline(turnId, root);

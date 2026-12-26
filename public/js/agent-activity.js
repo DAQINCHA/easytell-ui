@@ -94,7 +94,7 @@ export function refreshAgentActivity() {
   }
   if (button.disabled) return;
   const agents = config.entrances.map(describe);
-  const background = agents.filter(a => a.entry.id !== config.agent.id && a.priority);
+  const background = online ? agents.filter(a => a.entry.id !== config.agent.id && a.priority) : [];
   const top = background.sort((a,b) => b.priority - a.priority)[0];
   const label = top ? top.entry.name + ' ' + top.labels[0] : '';
   const count = background.reduce((n, a) => n + a.count, 0);

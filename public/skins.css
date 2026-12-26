@@ -24,6 +24,14 @@
 .agent-picker:enabled:hover, .agent-picker[aria-expanded=true], #agentActivityPanel button:hover { background:var(--app-hover) }
 .agent-light { width:6px; height:6px; flex:none; border-radius:50%; background:var(--app-approval) }
 .agent-picker[data-status="connected"] .agent-light { background:var(--app-success) }
+.agent-picker[data-status="error"] .agent-light { background:var(--app-danger) }
+#connectionNotice:not([hidden]) {
+  display:flex; align-items:center; justify-content:center; gap:6px;
+  color:var(--app-text-secondary); font:13px/1.4 var(--ui); padding-bottom:4px;
+}
+#retryConnection { color:var(--app-link); font-weight:550; padding:8px 12px; border-radius:8px }
+#retryConnection:enabled:hover { background:var(--app-hover) }
+#retryConnection:disabled { color:var(--app-text-tertiary) }
 #agentActivityCount, #agentActivityLabel:empty { display:none }
 #agentActivityLabel { max-width:160px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:12px }
 .agent-picker[data-state=waiting] { --activity-color:var(--app-approval) }
@@ -153,7 +161,7 @@
   --app-panel:#faf6ee;
   --app-text:#2a2018;
   --app-text-secondary:#6d5b4a;
-  --app-text-tertiary:#8a7764;
+  --app-text-tertiary:#796552;
   --app-border:#e0d4c0;
   --app-border-default:#d8cbb6;
   --app-input:#faf6ee;
@@ -204,8 +212,8 @@
   --app-border-default:#c7d2e4;
   --app-input:#ffffff;
   --app-link:#00697a;
-  --app-success:#067a52;
-  --app-danger:#c2143f;
+  --app-success:#036e4a;
+  --app-danger:#ba123d;
   --app-editor-added:#d3f6e6;
   --app-editor-deleted:#ffe0e8;
   --baton-accent:#00bdd4;
@@ -245,7 +253,7 @@
   --app-panel:#f6fafc;
   --app-text:#16262e;
   --app-text-secondary:#3f5b68;
-  --app-text-tertiary:#5b7482;
+  --app-text-tertiary:#576e7b;
   --app-border:#dbe6ec;
   --app-border-default:#c8d8e1;
   --app-input:#f6fafc;
@@ -291,16 +299,16 @@
   --app-panel:#f6fbff;
   --app-text:#172236;
   --app-text-secondary:#4a5b75;
-  --app-text-tertiary:#6a7b95;
+  --app-text-tertiary:#5c6d87;
   --app-border:rgba(60, 115, 160, 0.16);
   --app-border-default:rgba(60, 115, 160, 0.24);
   --app-input:rgba(255, 255, 255, 0.72);
-  --app-link:#0d7a86;
+  --app-link:#0c7480;
   --app-success:#1f7a5c;
   --app-danger:#b5483a;
   --app-editor-added:rgba(31, 122, 92, 0.12);
   --app-editor-deleted:rgba(181, 72, 58, 0.12);
-  --baton-accent:#0d7a86;
+  --baton-accent:#0c7480;
   --baton-on-accent:#f5fdff;
   --baton-user:rgba(255, 255, 255, 0.86);
   --baton-on-user:#172236;
@@ -397,7 +405,7 @@
 [data-skin]:not([data-skin="gray"]) .thread-item.active {
   background:var(--baton-selected); color:var(--baton-on-selected);
 }
-[data-skin]:not([data-skin="gray"]) .thread-item.active :is(.thread-meta,.thread-name,.session-options) { color:inherit }
+[data-skin]:not([data-skin="gray"]) .thread-item.active :is(.thread-meta,.thread-name,.thread-workspace,.session-options) { color:inherit }
 [data-skin]:not([data-skin="gray"]) :is(.send-button,#sideSend,.question-submit):not(:disabled,.stop) {
   background:var(--baton-accent); color:var(--baton-on-accent);
 }

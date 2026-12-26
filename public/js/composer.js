@@ -305,7 +305,8 @@ function renderContextTray() {
       $('#prompt').focus();
     };
     if (mention.source === 'attachment') {
-      tray.append(attachmentCard(mention, remove));
+      const retry = mention.error && uploadFiles.has(mention) ? () => retryAttachment(mention) : null;
+      tray.append(attachmentCard(mention, remove, retry));
       continue;
     }
     const chip = document.createElement('div');
@@ -386,7 +387,7 @@ function handlePromptKeydown(event) {
   }
   if (event.key === 'Enter' && !event.shiftKey) {
     event.preventDefault();
-    $('#composer').requestSubmit();
+    if (hasComposerInput()) $('#composer').requestSubmit();
   }
 }
 
@@ -401,14 +402,28 @@ async function resumeActiveThread() {
 }
 const attachmentButton = document.querySelector('[data-composer-control="add"]');
 const attachmentInput = $('#composerFileInput');
+// 原文件只在当前页面排队、上传或等待重试期间保留，不写进草稿。
+const uploadFiles = new WeakMap();
 let attachmentUploadQueue = Promise.resolve();
 let composerDraftId = 0;
 
 function releaseUpload(item) {
+  uploadFiles.delete(item);
   item.controller?.abort();
   if (item.preview) URL.revokeObjectURL(item.preview);
   delete item.controller;
   delete item.preview;
+}
+
+// 没有上传路径的文件无法随草稿恢复。弹窗内的操作直接在弹窗中提示。
+export function canSwitchWithAttachments(hint) {
+  const pending = state.composerMentions.find(incompleteAttachment);
+  if (!pending) return true;
+  const message = !pending.error ? '请等附件上传完成或移除后再切换' :
+    uploadFiles.has(pending) ? '请先重试或移除上传失败的附件' : '请先移除超过大小限制的附件';
+  if (hint) hint.textContent = message;
+  else toast(message);
+  return false;
 }
 
 function beginComposerDraft() {
@@ -442,7 +457,9 @@ function syncAttachmentUploadControls() {
     if (attachmentButton.getAttribute('aria-busy') !== 'true') beginPending(attachmentButton)
   } else endPending(attachmentButton);
   attachmentButton.setAttribute('aria-label', uploading ? '正在上传附件…' : '附加文件');
-  $('#sendButton').disabled = $('#insertNow').disabled = blocked || incomplete.length > 0;
+  const send = $('#sendButton');
+  send.disabled = blocked || (send.dataset.submitMode !== 'stop' && incomplete.length > 0);
+  $('#insertNow').disabled = blocked || incomplete.length > 0;
 }
 
 let pickerDraft;
@@ -471,7 +488,6 @@ export function queueAttachmentUploads(files) {
   if (!files.length) return;
   // 手机从相册返回时可能正在同步历史。原草稿仍在就接收附件，发送继续等待同步完成。
   if (!state.active && rememberedThreadId) return toast('会话正在加载，请稍后添加附件');
-  const draftId = composerDraftId;
   for (const file of files) {
     const extension = file.type.match(/^image\/(png|jpeg|gif|webp|bmp|avif)$/i)?.[1];
     const title = extension && !file.name?.includes('.') ? (file.name || 'clipboard-image') + '.' + extension :
@@ -479,20 +495,37 @@ export function queueAttachmentUploads(files) {
     const item = {source:'attachment', title, size:file.size};
     state.composerMentions.push(item);
     if (file.size > 25 * 1024 * 1024) {
-      item.error = true;
+      item.error = '超过 25 MiB，请移除';
       toast(`${title} 超过单个附件 25 MiB 的上限`);
       continue;
     }
-    if (previewableImage(title)) item.preview = URL.createObjectURL(file);
-    attachmentUploadQueue = attachmentUploadQueue.then(() => uploadAttachment(file, item, draftId));
+    uploadFiles.set(item, file);
+    scheduleUpload(item);
   }
   renderContextTray();
   resizePrompt();
 }
 
-async function uploadAttachment(file, item, draftId) {
+function retryAttachment(item) {
+  if (!item.error || !uploadFiles.has(item) || !state.composerMentions.includes(item)) return;
+  const reason = connectionBlockReason();
+  if (reason) return toast(reason);
+  delete item.error;
+  scheduleUpload(item);
+  renderContextTray();
+  resizePrompt();
+}
+
+function scheduleUpload(item) {
+  const draftId = composerDraftId;
+  if (previewableImage(item.title)) item.preview = URL.createObjectURL(uploadFiles.get(item));
+  attachmentUploadQueue = attachmentUploadQueue.then(() => uploadAttachment(item, draftId));
+}
+
+async function uploadAttachment(item, draftId) {
   const current = () => draftId === composerDraftId && state.composerMentions.includes(item);
-  if (!current()) return;
+  if (!current()) return releaseUpload(item);
+  const file = uploadFiles.get(item);
   item.controller = new AbortController();
   try {
     const response = await agentFetch(`/api/files/upload?name=${encodeURIComponent(item.title)}`, {
@@ -515,11 +548,12 @@ async function uploadAttachment(file, item, draftId) {
     }
   } catch (error) {
     if (!current()) return;
-    item.error = true;
+    item.error = '上传失败，点击重试';
     toast(`${item.title} · ${error.message}`);
   } finally {
     releaseUpload(item);
     if (current()) {
+      if (item.error) uploadFiles.set(item, file);
       renderContextTray();
       resizePrompt();
     }
@@ -560,9 +594,11 @@ async function compactThread() {
 
 function submitPrompt(event) {
   event.preventDefault();
-  // 不支持排队时保留停止按钮。按回车不会在编辑下一条消息时意外中止任务。
-  if (!config.capabilities.queue && event.submitter === $('#sendButton') && activeTurnId() && state.active) {
-    if (!submitting && !connectionBlockReason()) return interrupt(state.active.id, activeTurnId());
+  // 只有明确操作“停止”按钮才中断任务。输入框回车和消息重放只能发送。
+  const button = $('#sendButton');
+  if (event.submitter === button && button.dataset.submitMode === 'stop') {
+    const turnId = activeTurnId();
+    if (turnId && state.active && !submitting && !connectionBlockReason()) return interrupt(state.active.id, turnId);
     return;
   }
   return sendDraft();
@@ -674,11 +710,7 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
   const blocked = connectionBlockReason();
   if (blocked) return toast(blocked);
   let text = field.value.trim();
-  if (!hasComposerInput() && !attachments.length) {
-    const turnId = activeTurnId();
-    if (turnId && origin && !insert) await interrupt(origin, turnId);
-    return;
-  }
+  if (!hasComposerInput() && !attachments.length) return;
   if (state.composerMentions.some(incompleteAttachment)) return;
   closeComposerAutocomplete();
   closePermissionMenu();

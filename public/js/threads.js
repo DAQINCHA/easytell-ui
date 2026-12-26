@@ -10,7 +10,7 @@ import { sidebarThreadView } from "../ui-core.js";
 import { revealScene } from "../ui-motion.js";
 import { $, escapeHtml, formatAge, hasComposerInput, state, toast } from "./context.js";
 import { pendingApprovals, rpc } from "./bridge.js";
-import { beginComposerDraft, closeComposerAutocomplete } from "./composer.js";
+import { beginComposerDraft, canSwitchWithAttachments, closeComposerAutocomplete } from "./composer.js";
 import { deleteThreadDraft, hasThreadDraft } from "./drafts.js";
 import { deletePlanAnswers, hasPendingQuestions } from "./questions.js";
 import { captureReadingPosition, clearHistoryControls, openThread, stopHistoryAnchor } from "./history.js";
@@ -51,6 +51,7 @@ const SIDEBAR_PROJECT_EXPANSION_KEY = storageKey('easy-baton-sidebar-project-exp
 const REMOVED_WORKSPACES_KEY = 'easy-baton-removed-workspaces';
 let removedWorkspaces = readRemovedWorkspaces();
 const sidebarActiveTurns = new Map();
+const sidebarGroupByThread = new Map();
 const titleRequests = new Map();
 // 切换会话时保留已自动展开的分组，只有手动折叠或展开才写入本地设置。
 const expandedByDefault = new Set(['__pinned__']);
@@ -113,6 +114,7 @@ export function restoreAgentThreads() {
   removedWorkspaces = readRemovedWorkspaces();
   sidebarProjectExpansion = readProjectExpansion();
   sidebarActiveTurns.clear();
+  sidebarGroupByThread.clear();
   expandedByDefault.clear();
   expandedByDefault.add('__pinned__');
   fullThreadLists.clear();
@@ -191,6 +193,7 @@ export async function restoreLastThread() {
 }
 
 function startNewTask({cwd, groupId} = {}) {
+  if (!canSwitchWithAttachments()) return;
   const wasReading = Boolean(state.active || $('#conversation').getAttribute('aria-busy') === 'true');
   setMobileSidebarOpen(false);
   resetActiveThreadSync();
@@ -441,6 +444,7 @@ function removeFromSidebar(id) {
 async function archiveThread(thread) {
   if (!state.config.capabilities.archive) return;
   const id = thread.id;
+  if (state.active?.id === id && !canSwitchWithAttachments()) return;
   if (thread.status?.type === 'active') return toast('请等待当前任务结束后再归档');
   if (state.queues.has(id)) return toast('请先处理会话中的队列或压缩操作');
   const hasDraft = state.active?.id === id && ($('#prompt').value.trim() || state.composerMentions.length);
@@ -459,6 +463,7 @@ async function archiveThread(thread) {
 async function deleteThread(thread) {
   if (!state.config.capabilities.deleteThread) return;
   if (!thread?.id) return;
+  if (state.active?.id === thread.id && !canSwitchWithAttachments()) return;
   const title = titleOf(thread);
   if (!confirm(`删除“${title}”？这将永久删除此会话及其子会话。`)) return;
   try {
@@ -474,18 +479,24 @@ async function deleteThread(thread) {
   }
 }
 
-function syncThreadWorkingRow(row, status) {
-  if (!row) return;
-  const threadId = row.dataset.id;
-  // 状态通知和实际请求可能先后抵达。优先展示会阻塞执行的审批。
-  const flags = new Set(status?.activeFlags);
+// 状态通知和实际请求可能先后抵达。整栏重画时只汇总一次请求，优先展示审批。
+function waitingByThread() {
+  const waiting = new Map();
   for (const request of pendingApprovals.values()) {
-    if (request.params?.threadId === threadId) flags.add(requestWaitingState(request));
+    const id = request.params?.threadId, kind = requestWaitingState(request);
+    if (id && kind && waiting.get(id) !== 'waitingOnApproval') waiting.set(id, kind);
   }
-  const kind = flags.has('waitingOnApproval') ? 'waitingOnApproval'
-    : flags.has('waitingOnUserInput') || hasPendingQuestions(threadId) ? 'waitingOnUserInput'
+  return waiting;
+}
+
+function activityKind(threadId, status, waiting) {
+  const pending = waiting.get(threadId), flags = status?.activeFlags;
+  return pending === 'waitingOnApproval' || flags?.includes('waitingOnApproval') ? 'waitingOnApproval'
+    : pending === 'waitingOnUserInput' || flags?.includes('waitingOnUserInput') || hasPendingQuestions(threadId) ? 'waitingOnUserInput'
     : status?.type === 'active' ? 'working' : '';
-  const slot = row.querySelector('.thread-status');
+}
+
+function showActivity(row, slot, kind) {
   if (slot.dataset.state === kind) return;
   slot.dataset.state = kind;
   const waiting = waitingStates[kind];
@@ -496,6 +507,36 @@ function syncThreadWorkingRow(row, status) {
   else row.removeAttribute('aria-description');
 }
 
+function syncGroupActivity({heading, activity}) {
+  const kinds = heading.getAttribute('aria-expanded') === 'false' && activity.size
+    ? new Set(activity.values()) : null;
+  let slot = heading.querySelector('.group-status');
+  if (!kinds) {
+    slot?.remove();
+    heading.removeAttribute('aria-description');
+    return;
+  }
+  if (!slot) {
+    slot = document.createElement('span');
+    slot.className = 'icon-slot group-status';
+    slot.setAttribute('aria-hidden', 'true');
+    heading.lastElementChild.before(slot);
+  }
+  showActivity(heading, slot, kinds.has('waitingOnApproval') ? 'waitingOnApproval'
+    : kinds.has('waitingOnUserInput') ? 'waitingOnUserInput' : 'working');
+}
+
+function syncSidebarActivity(threadId, status) {
+  const group = sidebarGroupByThread.get(threadId);
+  if (!group) return;
+  const kind = activityKind(threadId, status, waitingByThread());
+  if (kind) group.activity.set(threadId, kind);
+  else group.activity.delete(threadId);
+  syncGroupActivity(group);
+  const row = group.threadsNode.querySelector(`.thread-item[data-id="${CSS.escape(threadId)}"]`);
+  if (row) showActivity(row, row.querySelector('.thread-status'), kind);
+}
+
 export function refreshSidebarActivity(threadId, resolvedFlag) {
   if (!threadId) return;
   const thread = state.threads.find(item => item.id === threadId) || (state.active?.id === threadId ? state.active : null);
@@ -504,7 +545,7 @@ export function refreshSidebarActivity(threadId, resolvedFlag) {
     thread.status = {...thread.status, activeFlags:thread.status.activeFlags.filter(flag => flag !== resolvedFlag)};
     state.threadListSignature = '';
   }
-  syncThreadWorkingRow(document.querySelector(`.thread-item[data-id="${CSS.escape(threadId)}"]`), thread?.status);
+  syncSidebarActivity(threadId, thread?.status);
 }
 
 function updateSidebarThreadActivity(method, params) {
@@ -526,7 +567,7 @@ function updateSidebarThreadActivity(method, params) {
   if (!status) return;
   const index = state.threads.findIndex(item => item.id === threadId);
   if (index >= 0) state.threads[index] = {...state.threads[index], status};
-  syncThreadWorkingRow(document.querySelector(`.thread-item[data-id="${CSS.escape(threadId)}"]`), status);
+  syncSidebarActivity(threadId, status);
   state.threadListSignature = '';
 }
 
@@ -627,6 +668,75 @@ export function listWorkspaces() {
   return workspaces;
 }
 
+function sidebarThreadRow(thread, pinned, kind) {
+  const row = document.createElement('div');
+  row.className = 'thread-item'+(state.active?.id === thread.id ? ' active' : '');
+  if (state.active?.id === thread.id) row.setAttribute('aria-current', 'true');
+  row.dataset.id = thread.id;
+  if (state.config.team) row.classList.add('team-draggable');
+  row.title = [titleOf(thread), shortPath(thread.cwd)].filter(Boolean).join(' — ');
+  row.setAttribute('role', 'button');
+  row.tabIndex = 0;
+  const meta = document.createElement('span');
+  meta.className = 'thread-meta';
+  const time = document.createElement('time');
+  time.textContent = formatAge(modifiedAt(thread));
+  meta.append(time);
+  const options = sessionOptionsButton(thread);
+  const status = document.createElement('span');
+  status.className = 'thread-status';
+  status.setAttribute('aria-hidden', 'true');
+  row.append(status, threadLabel(thread, pinned), meta, options);
+  showActivity(row, status, kind);
+  const open = () => openThread(thread.id, null, {sidebarRow: row});
+  row.onclick = event => {
+    if (event.target.closest('.session-options')) return;
+    open()
+  };
+  row.onkeydown = event => {
+    if (event.target.closest('.session-options')) return;
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      open()
+    }
+  };
+  return row;
+}
+
+function fillGroupRows(group, compact, {heading, threadsNode, activity}) {
+  const row = thread => sidebarThreadRow(thread, group.key === '__pinned__', activity.get(thread.id) || '');
+  for (const thread of compact.rows) threadsNode.append(row(thread));
+  const resize = () => threadsNode.style.setProperty('--sidebar-thread-count', String(threadsNode.childElementCount));
+  if (!compact.canExpand) return resize();
+
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'sidebar-row sidebar-threads-toggle';
+  threadsNode.append(toggle);
+  // 保留最近几条、按钮焦点和其它分组的节点。只增删这组的较早会话。
+  function showOlder(showAll) {
+    if (showAll) {
+      const older = document.createDocumentFragment();
+      for (let i = compact.rows.length; i < group.threads.length; i++) older.append(row(group.threads[i]));
+      toggle.before(older);
+    } else {
+      while (threadsNode.childElementCount > compact.rows.length + 1) toggle.previousElementSibling.remove();
+    }
+    toggle.setAttribute('aria-expanded', String(showAll));
+    const label = showAll ? '收起' : `展开全部 ${group.threads.length} 条`;
+    toggle.setAttribute('aria-label', label + ' · ' + heading.title);
+    toggle.innerHTML = codexIcon('chevronDown') + label;
+    resize();
+  }
+  toggle.onclick = () => {
+    const next = !fullThreadLists.has(group.key);
+    if (next) fullThreadLists.add(group.key);
+    else fullThreadLists.delete(group.key);
+    showOlder(next);
+  };
+  showOlder(fullThreadLists.has(group.key));
+}
+
 function renderThreads() {
   syncGroupControl();
   renderQueue();
@@ -643,9 +753,11 @@ function renderThreads() {
   const workspaceAction = focused?.dataset.workspaceAction;
   const sections = document.createDocumentFragment();
   const currentKey = currentSidebarProjectKey();
+  const waiting = waitingByThread();
+  sidebarGroupByThread.clear();
   for (const group of groups.values()) {
-    const showAll = fullThreadLists.has(group.key);
-    const {folder, canExpand, rows} = sidebarThreadView(group, showAll);
+    const compact = sidebarThreadView(group);
+    const {folder} = compact;
     if (group.key === currentKey || group.threads.some(thread => thread.id === state.active?.id)) {
       expandedByDefault.add(group.key);
     }
@@ -676,64 +788,25 @@ function renderThreads() {
     const threads = document.createElement('div');
     threads.className = 'sidebar-project-threads'+(expanded ? ' expanded' : '');
     threads.inert = !expanded;
+    // 折叠组先保留标题和状态，第一次展开时再创建会话行。
+    const view = {heading, threadsNode:threads, activity:new Map()};
+    for (const thread of group.threads) {
+      sidebarGroupByThread.set(thread.id, view);
+      const kind = activityKind(thread.id, thread.status, waiting);
+      if (kind) view.activity.set(thread.id, kind);
+    }
+    if (expanded) fillGroupRows(group, compact, view);
+    else syncGroupActivity(view);
     heading.onclick = () => {
       const next = heading.getAttribute('aria-expanded') !== 'true';
       sidebarProjectExpansion[group.key] = next;
       saveSidebarProjectExpansion();
       heading.setAttribute('aria-expanded', String(next));
+      if (next && !threads.childElementCount) fillGroupRows(group, compact, view);
+      syncGroupActivity(view);
       threads.inert = !next;
       threads.classList.toggle('expanded', next)
     };
-    for (const thread of rows) {
-      const row = document.createElement('div');
-      row.className = 'thread-item'+(state.active?.id === thread.id ? ' active' : '');
-      if (state.active?.id === thread.id) row.setAttribute('aria-current', 'true');
-      row.dataset.id = thread.id;
-      if (state.config.team) row.classList.add('team-draggable');
-      row.title = [titleOf(thread), shortPath(thread.cwd)].filter(Boolean).join(' — ');
-      row.setAttribute('role', 'button');
-      row.tabIndex = 0;
-      const meta = document.createElement('span');
-      meta.className = 'thread-meta';
-      const time = document.createElement('time');
-      time.textContent = formatAge(modifiedAt(thread));
-      meta.append(time);
-      const options = sessionOptionsButton(thread);
-      const status = document.createElement('span');
-      status.className = 'thread-status';
-      status.setAttribute('aria-hidden', 'true');
-      row.append(status, threadLabel(thread, pinned), meta, options);
-      syncThreadWorkingRow(row, thread.status);
-      const open = () => openThread(thread.id, null, {sidebarRow: row});
-      row.onclick = event => {
-        if (event.target.closest('.session-options')) return;
-        open()
-      };
-      row.onkeydown = event => {
-        if (event.target.closest('.session-options')) return;
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          open()
-        }
-      };
-      threads.append(row)
-    }
-    if (canExpand) {
-      const toggle = document.createElement('button');
-      toggle.type = 'button';
-      toggle.className = 'sidebar-row sidebar-threads-toggle';
-      toggle.setAttribute('aria-expanded', String(showAll));
-      const label = showAll ? '收起' : `展开全部 ${group.threads.length} 条`;
-      toggle.setAttribute('aria-label', label + ' · ' + heading.title);
-      toggle.innerHTML = codexIcon('chevronDown') + label;
-      toggle.onclick = () => {
-        if (showAll) fullThreadLists.delete(group.key);
-        else fullThreadLists.add(group.key);
-        renderThreads();
-      };
-      threads.append(toggle);
-    }
-    threads.style.setProperty('--sidebar-thread-count', String(threads.childElementCount));
     section.append(threads);
     sections.append(section)
   }

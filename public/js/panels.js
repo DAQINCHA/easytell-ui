@@ -543,9 +543,62 @@ function syncSidebar() {
   setOverlayBackgroundInert(overlayPanelsEnabled() && panelOpen);
 }
 
+const textField = 'textarea, input:not([type=checkbox],[type=radio],[type=file],[type=range]), [contenteditable=true]';
+
+// 部分手机弹出键盘后只缩小可视区，页面的 100dvh 仍是原来的高度。
+function bindMobileKeyboard() {
+  const viewport = window.visualViewport;
+  if (!viewport) return;
+  const mobile = matchMedia('(max-width:720px), (pointer:coarse) and (max-height:540px)');
+  const app = $('#app');
+  let frame;
+  function sync() {
+    frame = 0;
+    const active = document.activeElement;
+    const typing = app.contains(active) && active.matches(textField);
+    const open = app.classList.contains('keyboard-open');
+    if (!typing && !open) return;
+    // 缩放不当成键盘。转屏时等两种视口宽度同步，避免套用上一方向的高度。
+    if (mobile.matches && typing &&
+        (Math.abs(viewport.scale - 1) > .03 || Math.abs(viewport.width - innerWidth) >= 4)) return;
+    const height = Math.round(viewport.height), gap = innerHeight - height;
+    const fit = mobile.matches && height > 0 && Math.abs(viewport.scale - 1) <= .03 &&
+      gap > (open && typing ? 2 : 80);
+    if (!fit && !open) return;
+
+    const follow = [$('#conversation'), $('#sideChatLog')].filter(node =>
+      node.clientHeight && (node.id !== 'conversation' || !state.readingHistory) &&
+      node.scrollHeight - node.scrollTop - node.clientHeight < 60);
+    app.classList.toggle('keyboard-open', fit);
+    if (fit) {
+      const top = Math.max(0, Math.min(gap, Math.round(viewport.offsetTop)));
+      app.style.setProperty('--visible-height', height + 'px');
+      app.style.setProperty('--visible-top', top + 'px');
+    } else {
+      app.style.removeProperty('--visible-height');
+      app.style.removeProperty('--visible-top');
+    }
+    for (const node of follow) node.scrollTop = node.scrollHeight;
+  }
+  function schedule() {
+    if (!frame) frame = requestAnimationFrame(sync);
+  }
+  viewport.addEventListener('resize', schedule);
+  viewport.addEventListener('scroll', schedule);
+  window.addEventListener('resize', schedule);
+  window.addEventListener('pageshow', schedule);
+  app.addEventListener('focusin', schedule);
+  app.addEventListener('focusout', schedule);
+}
+
 function setSidebarOpen(open) {
   const root = document.documentElement;
   if (root.classList.contains('mobile-device')) {
+    const field = document.activeElement;
+    if (open !== document.body.classList.contains('mobile-sidebar-open') && field?.matches(textField)) {
+      if (!open && $('#sidebar').contains(field)) $('#toggleSidebar').focus({preventScroll:true});
+      field.blur();
+    }
     document.body.classList.toggle('mobile-sidebar-open', open);
   } else {
     root.classList.toggle('sidebar-collapsed', !open);
@@ -564,9 +617,10 @@ function setMobileSidebarOpen(open) {
 }
 
 function bindSidebarSwipe() {
-  if (!matchMedia('(display-mode: standalone)').matches && !navigator.standalone) return;
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const app = $('#app'), sidebar = $('#sidebar'), backdrop = $('#sidebarBackdrop');
-  const edge = 48;
+  // 浏览器两侧留给系统前进、返回。主屏幕独立窗口仍从最左侧起滑。
+  const inset = standalone ? 0 : 36;
   let swipe = null;
 
   // 拖动只改变外观，松手后交回原有开关和过渡动画。
@@ -584,9 +638,11 @@ function bindSidebarSwipe() {
     if (event.touches.length !== 1 || !document.documentElement.classList.contains('mobile-device')) return;
     const {clientX: x, clientY: y} = event.touches[0];
     const open = document.body.classList.contains('mobile-sidebar-open');
-    if (open ? !event.target.closest('#sidebar, #sidebarBackdrop') : x > edge) return;
+    if (x < inset || x > innerWidth - inset) return;
+    if (open ? !event.target.closest('#sidebar, #sidebarBackdrop') : x > inset + 48) return;
     if (window.visualViewport?.scale > 1.05 || window.getSelection()?.isCollapsed === false) return;
     if (event.target.closest('input, textarea, select, [contenteditable], .panel-resizer')) return;
+    if (!standalone && event.target.closest('.topbar, .composer-dock, a, video, audio, .session-options, .workspace-action')) return;
     if ($('dialog[open], #sidePanel:not([hidden])')) return;
     if ($('.account-menu:not([hidden]), [role=menu]:not([hidden]), #composerAutocomplete:not([hidden])')) return;
     // 代码块、表格等有横向滚动时，保留它们自己的滑动操作。
@@ -598,12 +654,13 @@ function bindSidebarSwipe() {
 
   app.addEventListener('touchmove', event => {
     if (!swipe) return;
-    if (event.touches.length !== 1 || !event.cancelable) return cancel();
+    if (event.touches.length !== 1 || !event.cancelable || event.defaultPrevented) return cancel();
     const {clientX: x, clientY: y} = event.touches[0];
     const dx = x - swipe.x, dy = y - swipe.y;
     if (!swipe.dragging) {
-      if (Math.max(Math.abs(dx), Math.abs(dy)) < 6) return;
-      if ((swipe.open ? -dx : dx) <= Math.abs(dy) * 1.15) return cancel();
+      // 团队列表移动超过 8px 才会放弃长按拖动。
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < (standalone ? 6 : 9)) return;
+      if ((swipe.open ? -dx : dx) <= Math.abs(dy) * (standalone ? 1.15 : 1.5)) return cancel();
       // 上一次开合动画可能尚未结束，从侧栏当前露出的宽度接手。
       const {width, right} = sidebar.getBoundingClientRect();
       if (!width) return cancel();
@@ -633,7 +690,6 @@ function bindSidebarSwipe() {
     const threshold = width * (open ? .6 : .32);
     const next = Math.abs(velocity) > .32 ? velocity > 0 : start + dx + velocity * 120 >= threshold;
     if (next === open) return cancel();
-    if (next && document.activeElement === $('#prompt')) $('#prompt').blur();
     setMobileSidebarOpen(next);
   }, {passive: false});
   app.addEventListener('touchcancel', cancel, {passive: true});
@@ -644,6 +700,7 @@ function bindSidebarSwipe() {
   return cancel;
 }
 
+bindMobileKeyboard();
 const cancelSidebarSwipe = bindSidebarSwipe();
 $('#toggleSidebar').onclick = () => setSidebarOpen($('#toggleSidebar').getAttribute('aria-expanded') === 'false');
 $('#sidebarBackdrop').onclick = () => setMobileSidebarOpen(false);

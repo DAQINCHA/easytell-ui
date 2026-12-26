@@ -98,12 +98,12 @@ export function fileSize(bytes) {
   return +(bytes / (mb ? 1024 * 1024 : 1024)).toFixed(1) + (mb ? ' MB' : ' KB');
 }
 
-export function attachmentCard(file, remove) {
+export function attachmentCard(file, remove, retry) {
   const card = document.createElement('div');
   card.className = 'attachment-card';
   card.title = file.title;
   function fileLabel() {
-    const label = document.createElement(file.path ? 'a' : 'div');
+    const label = document.createElement(file.path ? 'a' : retry ? 'button' : 'div');
     label.className = 'attachment-file';
     if (file.path) {
       label.href = localDownloadUrl(file.path);
@@ -112,10 +112,14 @@ export function attachmentCard(file, remove) {
         label.dataset.videoSrc = localVideoUrl(file.path);
         label.dataset.fileDownload = file.path;
       }
+    } else if (retry) {
+      label.type = 'button';
+      label.setAttribute('aria-label', '重新上传 ' + file.title);
+      label.onclick = retry;
     }
     label.innerHTML = codexIcon('file') + '<span><span class="attachment-name"></span><small></small></span>';
     label.querySelector('.attachment-name').textContent = file.title;
-    label.querySelector('small').textContent = file.error ? '上传失败，请移除后重试' :
+    label.querySelector('small').textContent = file.error ? file.error :
       !file.path ? '上传中…' : label.dataset.videoSrc ? '播放视频' : Number.isFinite(file.size) ? fileSize(file.size) : '下载文件';
     if (file.error) label.classList.add('failed');
     return label;

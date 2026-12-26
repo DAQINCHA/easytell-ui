@@ -1,6 +1,5 @@
 import { initAgent } from "./js/agent.js";
 import { initAgentActivity, refreshAgentActivity } from "./js/agent-activity.js";
-import { incompleteAttachment } from "./js/attachments.js";
 import { config, selectAgent, tabSelection } from "./js/access.js";
 import { captureDraft, saveDraftBeforeNavigation } from "./js/drafts.js";
 import { resetAgentQuestions } from "./js/questions.js";
@@ -21,7 +20,7 @@ import {
 import { brandMark } from "./brand.js";
 import { hydrateCodexIcons } from "./codex-icons.js";
 import { connect, disconnect, pendingEdits, reconnect, rpc, setStatus } from "./js/bridge.js";
-import { compactThread, handlePromptInput, handlePromptKeydown, submitPrompt, submitting } from "./js/composer.js";
+import { canSwitchWithAttachments, compactThread, handlePromptInput, handlePromptKeydown, submitPrompt, submitting } from "./js/composer.js";
 import { $, resetAgentState, scrollBottom, state, toast } from "./js/context.js";
 import { openThread } from "./js/history.js";
 import {
@@ -353,11 +352,7 @@ function visitAgent(agentId, threadId, workspaceId) {
     toast('请等当前操作提交完成再切换');
     return false;
   }
-  const pending = state.composerMentions.find(incompleteAttachment);
-  if (pending) {
-    toast(pending.error ? '请先移除上传失败的附件' : '请等附件上传完成再切换');
-    return false;
-  }
+  if (!canSwitchWithAttachments()) return false;
   // 团队仅知道获准入口的名称，目标工作区和可用功能由服务端重新核定。
   if (config.team && (!same || workspaceId)) {
     if (!saveDraftBeforeNavigation()) return false;
@@ -419,3 +414,8 @@ function startAgent() {
   connect();
 }
 boot();
+if (window.isSecureContext && 'serviceWorker' in navigator && !window.webkit?.messageHandlers?.shellLayout) {
+  navigator.serviceWorker.register('/sw.js', {updateViaCache:'none'}).catch(() => {
+    // Private browsing or browser policies may disable the offline page.
+  });
+}
