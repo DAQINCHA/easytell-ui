@@ -901,7 +901,7 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
   background:var(--app-hover); color:var(--app-text);
 }
 .sidebar-footer-row button:focus-visible { outline:2px solid var(--app-link); outline-offset:1px }
-.sidebar-tool svg {
+.sidebar-tool svg, #teamWorkspace > svg {
   width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.7;
   stroke-linecap:round; stroke-linejoin:round;
 }
@@ -1462,12 +1462,13 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
   position:fixed; inset:0; z-index:1001; display:grid; place-items:center; padding:24px;
   color:var(--app-text-secondary); background:var(--app-main); text-align:center; line-height:1.65
 }
-#teamWorkspace:not([hidden]) {
-  display:flex; align-items:center; gap:4px; height:var(--tool-size); margin-left:auto;
-  padding:0 8px; border-radius:10px; font-size:15px; font-weight:500; white-space:nowrap
+:where(#teamWorkspace):not([hidden]) {
+  display:flex; align-items:center; gap:6px; height:var(--tool-size); margin-left:auto;
+  padding:0 7px 0 9px; border-radius:10px; color:var(--app-text-secondary);
+  font:400 13px/18px var(--ui); letter-spacing:.03em; white-space:nowrap
 }
-#teamWorkspace .icon-slot { flex:none; width:16px; height:16px; min-width:16px; color:var(--app-text-secondary) }
-#teamWorkspace .icon-slot svg { width:16px; height:16px }
+#teamWorkspace .icon-slot { flex:none; width:14px; min-width:14px; height:14px; margin-left:-2px }
+#teamWorkspace .icon-slot svg { width:14px; height:14px }
 #teamWorkspace[aria-expanded=false] .icon-slot { transform:rotate(180deg) }
 #teamWorkspaceMenu {
   left:auto; width:calc(100% - 16px);
