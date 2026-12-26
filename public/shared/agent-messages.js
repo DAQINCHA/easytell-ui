@@ -1,5 +1,9 @@
 import { internalMessageBlocks } from "../agents/registry.js";
 
+// IDs may contain colons. Keep component boundaries and numeric request IDs.
+export const questionKey = (threadId, itemId) => "question:" + JSON.stringify([threadId, itemId]);
+export const requestKey = ({threadId, turnId} = {}, id) => "request:" + JSON.stringify([threadId, turnId || null, id]);
+
 export function agentMessageText(item = {}, fallback = "") {
   let text;
   if (typeof item.text === "string") text = item.text;

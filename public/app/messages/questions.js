@@ -1,4 +1,5 @@
 import { icon as uiIcon } from "../ui/icons.js";
+import { questionKey } from "../../shared/agent-messages.js";
 import { questionAnswerText, questionReplies, renderQuestionSummary } from "./rendering.js";
 import { $, state, toast } from "../ui/context.js";
 import { sendQuestionAnswer } from "../composer/input.js";
@@ -104,7 +105,6 @@ export function resetAgentQuestions() {
   pendingQuestions.clear();
   handled.clear();
 }
-const questionKey = (threadId, id) => `question:${threadId}:${id}`;
 
 export function hasPendingQuestions(threadId) {
   return pendingQuestions.has(threadId);

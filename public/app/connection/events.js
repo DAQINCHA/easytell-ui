@@ -1,6 +1,6 @@
 import { features } from "./features.js";
 import { icon as uiIcon } from "../ui/icons.js";
-import { requestWaitingState } from "../../shared/agent-messages.js";
+import { requestKey, requestWaitingState } from "../../shared/agent-messages.js";
 import { buildApprovalModel, permissionRows } from "../messages/surfaces.js";
 import { patchAssistantMarkdown } from "../messages/rendering.js";
 import { activityRow, applyTerminalInteraction, ensureActivity, updateActivitySummary } from "../messages/activity.js";
@@ -263,7 +263,7 @@ function renderApprovalActions(card, model, answer) {
   };
 }
 
-const requestNoticeId = req => `request:${req.params?.threadId}:${req.params?.turnId}:${req.id}`;
+const requestNoticeId = req => requestKey(req.params, req.id);
 
 // 本页提交、其他窗口处理、断线重连都从这里移除待办。
 function resolveServerRequest(id) {

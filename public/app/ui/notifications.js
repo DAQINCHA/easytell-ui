@@ -1,4 +1,5 @@
 import { agentKey, agentStorage, config } from "../connection/access.js";
+import { requestKey } from "../../shared/agent-messages.js";
 import { activityThread } from "../connection/agent-activity.js";
 import { icon as uiIcon } from "./icons.js";
 import { notificationThread, taskNotificationThread, waitingStates } from "../messages/surfaces.js";
@@ -219,7 +220,6 @@ export async function notifyPending(threadId, kind, id, stillPending) {
 }
 
 export function clearPendingBanner(id, agentId = config.agent.id) {
-  if (sources().length) id = id.replace(/^(request:[^:]+:)(?:null)?:/, '$1undefined:');
   const entry = activity.get(agentId)?.waiting.get(id);
   if (entry) {
     entry.resolved = true;
@@ -334,8 +334,7 @@ export function receiveActivityNotices(message) {
   feed.status = message.status;
   const pending = new Set();
   for (const item of message.waiting) {
-    // 与 events.js 的 requestNoticeId 和 questions.js 的 questionKey 保持一致。
-    const id = item.itemQuestion ? item.id : `request:${item.threadId}:${item.turnId || 'undefined'}:${item.id}`;
+    const id = item.itemQuestion ? item.id : requestKey(item, item.id);
     pending.add(id);
     if (!feed.waiting.has(id)) feed.waiting.set(id, {id, pendingId:id, threadId:item.threadId, kind:item.kind});
   }
