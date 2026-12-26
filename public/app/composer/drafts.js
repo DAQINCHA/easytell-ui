@@ -1,41 +1,13 @@
-import { agentKey, config, workspaceUploadPath } from '../connection/access.js';
+import { createBufferedStorage } from '../ui/core.js';
+import { agentKey, config, draftStorage, workspaceUploadPath } from '../connection/access.js';
 import { $, state, toast } from '../ui/context.js';
 import { incompleteAttachment, mergeWithdrawnDraft, readUserInput, uploadName } from '../media/attachments.js';
 
 const prefix = 'easy-baton-draft:';
 const threadKey = id => agentKey(prefix + 'thread:' + id);
-const unsaved = new Map();
+const {read, write, hasPending} = createBufferedStorage(draftStorage,
+  () => toast('浏览器无法保存草稿，刷新前请先复制正文。', 5200));
 let activeKey, lastValue, saveTimer;
-
-function read(key) {
-  if (unsaved.has(key)) return unsaved.get(key);
-  try {
-    // 本页编辑过的草稿优先。新窗口仍能接续上次保存在浏览器里的内容。
-    const own = sessionStorage.getItem(key);
-    return own === null ? localStorage.getItem(key) : own || null;
-  } catch {
-    return null;
-  }
-}
-
-function write(key, value, previous = read(key)) {
-  try {
-    if (value === null) {
-      // 另一标签页可能已经写入不同内容。清空本页时不要一起删除它。
-      if (localStorage.getItem(key) === previous) localStorage.removeItem(key);
-      sessionStorage.setItem(key, '');
-    } else {
-      sessionStorage.setItem(key, value);
-      localStorage.setItem(key, value);
-    }
-    unsaved.delete(key);
-    return true;
-  } catch {
-    if (!unsaved.size) toast('浏览器无法保存草稿，刷新前请先复制正文。', 5200);
-    unsaved.set(key, value);
-    return false;
-  }
-}
 
 function serialize() {
   const text = $('#prompt').value;
@@ -146,7 +118,7 @@ export function captureDraft() {
 export function saveDraftBeforeNavigation() {
   scheduleDraftSave();
   flush();
-  if (![...unsaved.values()].some(Boolean)) return true;
+  if (!hasPending()) return true;
   toast('浏览器未能保存草稿，请先复制正文并检查存储空间。', 5200);
   return false;
 }

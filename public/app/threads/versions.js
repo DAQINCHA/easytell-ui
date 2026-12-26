@@ -1,4 +1,5 @@
 import { $, state, toast } from "../ui/context.js";
+import { branchFamily } from "../ui/core.js";
 import { icon } from "../ui/icons.js";
 import { features } from "../connection/features.js";
 import { rpc } from "../connection/bridge.js";
@@ -10,26 +11,6 @@ import { buildUserInput, showMessageAttachments } from "../media/attachments.js"
 import { moveToFolder } from "../workspace/team-groups.js";
 
 const versionLabels = {branch:"分支", retry:"重新生成", edit:"编辑"};
-function family(threadId) {
-  const branches = state.library.branches;
-  const ids = new Set([threadId]);
-  let root = threadId;
-  for (;;) {
-    const parent = branches.find(row => row.id === root)?.parent;
-    if (!parent || ids.has(parent)) break;
-    ids.add(parent);
-    root = parent;
-  }
-  // Parents always precede their children in the saved order.
-  const list = [{id:root}];
-  for (const row of branches) {
-    if (ids.has(row.parent)) {
-      ids.add(row.id);
-      list.push(row);
-    }
-  }
-  return list;
-}
 
 function renameSession(thread) {
   const dialog = $('#renameDialog'), input = $('#sessionName'), error = $('#renameError');
@@ -72,9 +53,10 @@ function showVersions(id, versions) {
   tree.replaceChildren();
   list.hidden = versions.length < 2;
   list.replaceChildren();
+  const threads = new Map(state.threads.map(row => [row.id, row]));
   for (const [index, version] of versions.entries()) {
     const button = document.createElement('button');
-    const related = state.threads.find(row => row.id === version.id);
+    const related = threads.get(version.id);
     button.textContent = [index + 1, versionLabels[version.kind] || '原对话', related ? titleOf(related) : version.id.slice(-8)].join(' · ');
     button.disabled = version.id === id;
     button.onclick = () => { dialog.close(); openThread(version.id) };
@@ -92,7 +74,7 @@ function showVersions(id, versions) {
 
 export function sessionOptions(thread, trigger) {
   const {id} = thread;
-  const versions = state.config.capabilities.fork ? family(id) : [];
+  const versions = state.config.capabilities.fork ? branchFamily(state.library.branches, id) : [];
   const pinned = state.library.pins.includes(id);
   $('#pinSession').innerHTML = pinned ? icon('pinOff') + '取消置顶' : icon('pin') + '置顶';
   $('#showVersions').hidden = versions.length < 2 && !features.nativeTree;

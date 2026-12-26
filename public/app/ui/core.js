@@ -1,6 +1,21 @@
 export const DEFAULT_TURN_PAGE_SIZE = 5;
 const RECENT_FOLDER_THREADS = 4;
 
+// 版本按创建顺序保存。反向沿祖先找到根，正向收集整棵树，保留同级的原顺序。
+export function branchFamily(branches, root) {
+  for (let i = branches.length - 1; i >= 0; i--) {
+    if (branches[i].id === root) root = branches[i].parent;
+  }
+  const ids = new Set([root]);
+  const list = [{id:root}];
+  for (const row of branches) {
+    if (!ids.has(row.parent) || ids.has(row.id)) continue;
+    ids.add(row.id);
+    list.push(row);
+  }
+  return list;
+}
+
 // 分组内的会话已按最近更新时间排序。置顶和无项目任务保留原列表。
 export function sidebarThreadView({ key, threads }, showAll = false) {
   const folder = key !== "__pinned__" && key !== "__tasks__";
@@ -41,9 +56,8 @@ export function selectModelState(models, requestedModel) {
   return { model: selected.model, effort, efforts: efforts.length ? efforts : [effort] };
 }
 
-export function createModelPreferences(storage, onSaveError) {
-  const threadKey = id => `easy-baton-model:thread:${id}`;
-  const lastKey = "easy-baton-model:last";
+// 浏览器空间不足时保留本页的最新改动，包括显式清空的 null。
+export function createBufferedStorage(storage, onSaveError) {
   const unsaved = new Map();
 
   function read(key) {
@@ -55,16 +69,26 @@ export function createModelPreferences(storage, onSaveError) {
     }
   }
 
-  function write(key, value) {
+  function write(key, value, previous) {
     try {
-      if (value === null) storage.removeItem(key);
+      if (value === null) storage.removeItem(key, previous === undefined ? read(key) : previous);
       else storage.setItem(key, value);
       unsaved.delete(key);
+      return true;
     } catch {
       if (!unsaved.size) onSaveError?.();
       unsaved.set(key, value);
+      return false;
     }
   }
+
+  return {read, write, hasPending:() => [...unsaved.values()].some(Boolean)};
+}
+
+export function createModelPreferences(storage, onSaveError) {
+  const threadKey = id => `easy-baton-model:thread:${id}`;
+  const lastKey = "easy-baton-model:last";
+  const {read, write} = createBufferedStorage(storage, onSaveError);
 
   function preference(key) {
     try { return JSON.parse(read(key)); } catch { return null; }

@@ -56,6 +56,22 @@ export const tabSelection = {
   },
 };
 
+// 草稿只在编辑后归本标签页所有。清空时保留其它标签页随后写入的内容。
+export const draftStorage = {
+  getItem(key) {
+    const own = sessionStorage.getItem(key);
+    return own === null ? localStorage.getItem(key) : own || null;
+  },
+  setItem(key, value) {
+    sessionStorage.setItem(key, value);
+    localStorage.setItem(key, value);
+  },
+  removeItem(key, previous) {
+    if (localStorage.getItem(key) === previous) localStorage.removeItem(key);
+    sessionStorage.setItem(key, '');
+  },
+};
+
 export function workspaceKey(name) {
   return config.team ? name + ':' + config.workspaceId : name;
 }
