@@ -164,7 +164,7 @@ Antigravity 的「归档」只在 EasyTell 内生效，可从「工具与设置 
 2. 提供 `status`、`connect`、`close`、`request`、`sendRaw`。用 `onStatus` 报告连接变化，断开时用 `onDisconnect` 暂停队列。`request(method, params, team)` 要区分个人和团队，处理模型、会话、历史翻页、发送和停止。
 3. 用 `onMessage` 上报事件。保持会话、轮次和消息 ID 稳定，确认请求带上 `id` 并通过 `sendRaw` 回答。可选的 `live` 提供实时快照，`group` 负责项目分组。
 4. 只声明已经实现的能力。专属界面放在 `public/agents/<id>/`，按能力在[前端登记表](public/agents/registry.js)登记。只使用公共界面时无需创建该目录。多个 Agent 共用的功能放到公共模块。浏览器存储前缀不得重复，接回时沿用原编号和前缀。
-5. 按[网页数据收录规则](lib/config/web-data.js)声明需要备份的资料。移除代码时仍保留数据目录、归属索引和收录规则，操作步骤见[移除与接回](docs/operations.md#移除与接回)。
+5. 在[后端登记表](lib/agents/registry.js)的 `agentData` 按编号登记私有目录、原生会话库和额外的网页数据，只有共用文件时可填空对象。[备份工具](lib/config/web-data.js)会自动加上共用收录范围。可公开的旧附件路径和消息脱敏格式放在[网页登记表](public/agents/registry.js)。撤下入口时保留这些声明和全部历史数据，见[移除与接回](docs/operations.md#移除与接回)。
 6. 对照[消息协议](lib/connection/agent-protocol.js)和[网页调用权限](lib/security/server-security.js)核对接口。运行 `npm run check` 检查语法，再从登记表实际加载新入口。
 
 </details>

@@ -54,7 +54,7 @@ export function readUserInput(content = []) {
   return {text:lines.join('\n'), files:files.concat(paths.reverse()), other};
 }
 
-// 跨窗口撤回时只有提交给 Codex 的完整输入。原窗口还能直接还原快捷命令和引用标签。
+// 跨窗口撤回时只有已经提交的完整输入。原窗口还能直接还原快捷命令和引用标签。
 export function mergeWithdrawnDraft(current, original, input) {
   if (!original) {
     const {text, files, other} = readUserInput(input);

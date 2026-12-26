@@ -1,4 +1,5 @@
 import { config } from '../connection/access.js';
+import { localFileCitations } from '../../agents/registry.js';
 import { readUserInput } from '../media/attachments.js';
 import { agentMessageText } from '../../shared/agent-messages.js';
 import { questionReplies } from '../messages/rendering.js';
@@ -11,6 +12,7 @@ const localNote = '（本地文件路径离线无法打开）';
 const apiNote = '（页面接口链接已去掉，离线无效）';
 const imageNote = '（图片未打包）';
 const busy = new WeakSet();
+const citationPatterns = Object.values(localFileCitations);
 
 function time(value) {
   if (!value) return '';
@@ -65,8 +67,10 @@ function portableText(text, markdown) {
       fence = marker;
       return line;
     }
-    const clean = portableLine(line, markdown)
-      .replace(/:codex-file-citation\{[^}]*\}/gi, localNote)
+    // 转贴的旧引用也要去掉本地路径，不能只处理当前启用的功能。
+    let portable = portableLine(line, markdown);
+    for (const pattern of citationPatterns) portable = portable.replace(pattern, localNote);
+    const clean = portable
       .replace(/data:image\/[^;\s]+;base64,[A-Za-z0-9+/=]+/gi, imageNote)
       .replace(/(?:https?:\/\/[^/\s]+)?\/api\/[^\s<>"')\]]+/gi, apiNote);
     if (!markdown) return clean;
@@ -175,7 +179,7 @@ export async function buildSessionExport(thread, turns, format, agentName) {
     type:(markdown ? 'text/markdown' : 'text/html') + ';charset=utf-8'};
 }
 
-// 先记住最后一轮，再从头读取。避免导出期间追加的新消息改变 Pi 的分页位置。
+// 先记住最后一轮，再从头读取。避免导出期间追加的新消息改变分页位置。
 // 逐页提取正文，不把图片和工具输出留在内存中，也不打开或恢复会话。
 async function* readTurns(threadId, origin, rpc) {
   const list = params => {

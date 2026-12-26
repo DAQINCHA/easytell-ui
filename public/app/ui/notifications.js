@@ -1,6 +1,7 @@
 import { agentKey, agentStorage, config } from "../connection/access.js";
 import { activityThread } from "../connection/agent-activity.js";
 import { icon as uiIcon } from "./icons.js";
+import { nativeNotifications, watchNotificationPermission } from "./desktop.js";
 import { notificationThread, taskNotificationThread, waitingStates } from "../messages/surfaces.js";
 import { rpc } from "../connection/bridge.js";
 import { $, scrollBottom, state } from "./context.js";
@@ -14,7 +15,6 @@ const preferenceKeys = {
   notifySystem: 'easy-baton-task-notify'
 };
 const AudioEngine = window.AudioContext || window.webkitAudioContext;
-const nativeNotifications = window.Notification?.codexShell === true;
 let audio, openActivityThread;
 
 function sources() {
@@ -84,7 +84,7 @@ export function syncTaskNotifySettings() {
 
 export function initTaskNotifications(open) {
   openActivityThread = open;
-  if (nativeNotifications) window.addEventListener('codex-shell-permission', syncTaskNotifySettings);
+  watchNotificationPermission(syncTaskNotifySettings);
   const status = $('#notifyStatus');
   $('#notificationOptions').addEventListener('toggle', event => {
     if (!event.currentTarget.hidden) status.textContent = '';

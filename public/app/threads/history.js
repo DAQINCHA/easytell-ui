@@ -121,7 +121,7 @@ export async function historyPage(threadId, cursor = null, itemsView = 'full',
 }
 
 // 断线期间可能有多条排队消息完成。先找与当前页面重叠的最后一轮，
-// 没有重叠或 Pi 在终端切过分支时，从最新一页重新接上历史翻页。
+// 没有重叠或在终端切过分支时，从最新一页重新接上历史翻页。
 export function restoreRecentTurns({turns, nextCursor}) {
   const thread = state.active;
   const last = thread.turns?.at(-1);

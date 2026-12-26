@@ -56,20 +56,19 @@ function replaceLinks(input, renderLink) {
   return out;
 }
 
-// Adapted from easy-pi. Only the renderer emits markup. User text and link
+// Only the renderer emits markup. User text and link
 // attributes are escaped separately, and code is never interpreted as a link.
-function inlineText(raw, { link, citation, breaks }) {
+function inlineText(raw, { link, replaceCitations, citation, breaks }) {
   const tokens = [];
   const token = html => "\0" + (tokens.push(html) - 1) + "\0";
   const restore = text => text.replace(/\0(\d+)\0/g, (_, n) => tokens[n]);
   let text = raw.replaceAll("\0", "\uFFFD").replace(/`([^`\n]+)`/g,
     (_, code) => token("<code>" + escapeHtml(code) + "</code>"));
-  if (citation) {
-    text = text.replace(/:codex-file-citation\{([^}\r\n\0]*)\}/gi,
-      (directive, attributes) => {
-        const html = citation(attributes);
-        return html ? token(html) : directive;
-      });
+  if (replaceCitations) {
+    text = replaceCitations(text, path => {
+      const html = citation(path);
+      return html && token(html);
+    });
   }
   text = replaceLinks(text, (image, label, url) => {
     const safeLabel = restore(escapeHtml(label));

@@ -1,4 +1,5 @@
 import { disposeFeatures, features, loadFeatures, mountFeatures } from "./connection/features.js";
+import { desktopLayout, initDesktopLayout } from "./ui/desktop.js";
 import { initAgent } from "./connection/agent.js";
 import { initAgentActivity, refreshAgentActivity } from "./connection/agent-activity.js";
 import { config, selectAgent, tabSelection } from "./connection/access.js";
@@ -98,18 +99,7 @@ initMessageRail();
 initToolsMenu();
 $('#mobileNew').onclick = () => startNewTask();
 $('#regenerateTitle').onclick = regenerateTitle;
-// 壳在导航开始前就注册了这个通道，窗口脚本要等页面载入后才注入。
-if (window.webkit?.messageHandlers?.shellLayout) {
-  document.documentElement.classList.add('mac-shell');
-  $('#sidebar').prepend($('.sidebar-product'));
-}
-// The installed Mac shell measures all topbar buttons on resize and sidebar
-// transitions, but doesn't observe changes to the title text itself.
-const titleLayout = new ResizeObserver(() => {
-  if (window.__codexShell) window.dispatchEvent(new Event('resize'));
-});
-titleLayout.observe($('#threadTitle'));
-titleLayout.observe($('#regenerateTitle'));
+initDesktopLayout();
 hydrateIcons();
 $('#sidebarBrandMark').innerHTML = brandMark();
 $('#emptyBrandMark').innerHTML = brandMark('empty-brand-mark');
@@ -392,7 +382,7 @@ function startAgent() {
   connect();
 }
 boot();
-if (window.isSecureContext && 'serviceWorker' in navigator && !window.webkit?.messageHandlers?.shellLayout) {
+if (window.isSecureContext && 'serviceWorker' in navigator && !desktopLayout) {
   navigator.serviceWorker.register('/sw.js', {updateViaCache:'none'}).catch(() => {
     // Private browsing or browser policies may disable the offline page.
   });

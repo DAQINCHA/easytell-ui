@@ -1,3 +1,5 @@
+import { legacyErrorCodes } from "../agents/registry.js";
+
 export const THREAD_ACTIVE_WRITER = "thread_active_writer";
 export const THREAD_NOT_FOUND = "thread_not_found";
 export const NO_ACTIVE_TURN = "no_active_turn";
@@ -10,7 +12,8 @@ export function bridgeErrorMessage(value, fallback = "请求失败") {
 }
 
 export function bridgeErrorCode(value) {
-  if (typeof value?.code === "string" && value.code && !["codex_error", "agent_error"].includes(value.code)) return value.code;
+  const code = value?.code;
+  if (typeof code === "string" && code && code !== "agent_error" && !legacyErrorCodes.has(code)) return code;
   const message = bridgeErrorMessage(value, "");
   if (/thread-store conflict|already has an active writer/i.test(message)) return THREAD_ACTIVE_WRITER;
   if (/\bno active turn\b/i.test(message)) return NO_ACTIVE_TURN;

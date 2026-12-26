@@ -1,3 +1,5 @@
+import { internalMessageBlocks } from "../agents/registry.js";
+
 export function agentMessageText(item = {}, fallback = "") {
   let text;
   if (typeof item.text === "string") text = item.text;
@@ -15,7 +17,8 @@ export function agentMessageText(item = {}, fallback = "") {
 
 export function stripAgentInternalMarkup(value = "") {
   const source = String(value || "");
-  const cleaned = source.replace(/\n*<oai-mem-citation>\s*[\s\S]*?<\/oai-mem-citation>\s*/gi, "");
+  let cleaned = source;
+  for (const pattern of internalMessageBlocks) cleaned = cleaned.replace(pattern, "");
   return cleaned === source ? source : cleaned.trimEnd();
 }
 

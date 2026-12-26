@@ -1,4 +1,5 @@
 import { apiPath, config, workspaceUploadPath } from '../connection/access.js';
+import { features } from '../connection/features.js';
 import { isShareAddress, sharedMedia } from '../../shared/shared-media.js';
 import { escapeHtml, renderMarkdown, patchMarkdownEl } from "./markdown.js";
 import { icon as uiIcon } from "../ui/icons.js";
@@ -152,11 +153,6 @@ export function renderImagePreview(source, { cwd = "", threadId, title = "", cla
   return `<button type="button" class="message-image-button${className ? ` ${escapeHtml(className)}` : ""}" data-image-src="${escapeHtml(src)}" data-image-title="${escapeHtml(label)}"${reference ? ` data-image-path="${escapeHtml(reference.path)}"` : ""}${backup} aria-label="查看图片 ${escapeHtml(label)}"><img class="message-image" src="${escapeHtml(preview)}" alt="${escapeHtml(label)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">${name}</button>`;
 }
 
-function attributeValue(attributes, name) {
-  const match = String(attributes).match(new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i"));
-  return decodeAttribute(match?.[1] ?? match?.[2] ?? match?.[3] ?? "");
-}
-
 export function renderFileReference(reference, label, cwd, threadId) {
   const suffix = citationSuffix(reference);
   const image = isImageReference(reference.path);
@@ -241,8 +237,9 @@ function markdownImagePath(path) {
 function assistantOptions(cwd, threadId) {
   return {
     breaks: true,
-    citation(attributes) {
-      const reference = parseFileReference(attributeValue(" " + attributes, "path"));
+    replaceCitations: features.fileCitations?.replaceCitations,
+    citation(path) {
+      const reference = parseFileReference(decodeAttribute(path));
       return reference && renderFileReference(reference, escapeHtml(imageTitle(reference.path)), cwd, threadId);
     },
     link(href, label, image, alt) {

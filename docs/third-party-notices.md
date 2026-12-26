@@ -1,5 +1,7 @@
 # Third-party notices
 
+The inline Markdown renderer in `public/app/messages/markdown.js` was adapted from easy-pi.
+
 ## Lucide
 
 The interface icons in `public/app/ui/icons.js` use the exact Lucide icon path data bundled with the locally installed Codex.app (`lucide-react` 0.456.0).

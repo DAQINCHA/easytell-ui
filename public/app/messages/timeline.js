@@ -123,8 +123,8 @@ function renderTurn(turn, root = $('#conversation'), preserveItems = null, previ
   const stream = state.turns.get(turn.id)?.querySelector('.turn-event-stream');
   const events = stream ? new Set() : null;
   const changed = new Set();
-  // Codex may use different IDs for a provisional shell call and the
-  // definitive execution record. A denied command must not remain twice.
+  // A provisional command and its final record can have different IDs.
+  // A denied command must not remain twice.
   if (stream && !preserveItems && turn.status !== 'inProgress' && turn.items?.some(item => item.type === 'commandExecution')) {
     const finalIds = new Set(turn.items.map(activityItemId));
     const items = state.activityItems.get(turn.id);

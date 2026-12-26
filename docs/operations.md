@@ -44,7 +44,7 @@ env -u EASYTELL_LISTEN EASYTELL_HOST=127.0.0.2 EASYTELL_SETUP_HOST=127.0.0.2 nod
 
 1. 记下当前提交、启用名单、团队授权和数据位置。暂停写入并按下文备份。若要撤销最后一个团队入口，请关闭团队访问。
 2. 从同一提交用 `git archive` 导出到新的私有目录，按下表排除目标 Agent 的专属目录。不要在正在使用的目录直接删文件。
-3. 在副本的[后端登记表](../lib/agents/registry.js)取消对应登记。有专属界面的 Agent 还需从[前端登记表](../public/agents/registry.js)移除对应的功能。将 `EASYTELL_AGENT` 明确设为保留项。`both` 要求同时登记 Codex 和 Pi。保留 [lib/config/agent-compatibility.js](../lib/config/agent-compatibility.js)、[lib/config/web-data.js](../lib/config/web-data.js) 和全部业务数据。
+3. 只从副本的[后端登记表](../lib/agents/registry.js)删除对应的 `engines` 加载项，从[网页登记表](../public/agents/registry.js)删除对应的 `loaders` 加载项。两张表里的长期声明和所有业务数据都要保留。将 `EASYTELL_AGENT` 明确设为保留项。`both` 要求同时登记 Codex 和 Pi。
 4. 用 `npm run check` 检查副本。沿用隔离环境的端口、登录、网页数据、原生库和工作区，一次只运行一份。确认健康接口、实际收发及团队授权。已登记且启用但模块缺失时，仍有其他入口可用的服务会对缺失项返回 503。取消登记后，旧管理员接口返回 404，团队接口返回 403。团队网页可跳转到仍获授权的入口。
 5. 接回时先等任务、待审批和队列清空，再停掉隔离实例。换回同一提交的完整代码与登记，核对原编号、浏览器存储前缀和团队授权，按需恢复启用名单。使用最新数据续聊，核对期间新增的会话、附件、分组和偏好。避免用旧快照覆盖新记录。
 
@@ -54,7 +54,7 @@ env -u EASYTELL_LISTEN EASYTELL_HOST=127.0.0.2 EASYTELL_SETUP_HOST=127.0.0.2 nod
 | Pi | `lib/agents/pi/` | `public/agents/pi/` |
 | Antigravity | `lib/agents/agy/` | 无 |
 
-新功能按[项目目录约定](../AGENTS.md)放置。接入步骤见[配置与开发](../README.md#配置与开发)。
+撤下后用 `npm run backup -- plan` 核对旧数据仍在收录范围内。未启用的入口仍受目录保护。旧附件按原 Agent 和工作区核对归属，导出时仍会遮掉旧消息中的本地引用。新功能按[项目目录约定](../AGENTS.md)放置。接入步骤见[配置与开发](../README.md#配置与开发)。
 
 ## 权限核对
 
@@ -89,7 +89,7 @@ env -u EASYTELL_LISTEN EASYTELL_HOST=127.0.0.2 EASYTELL_SETUP_HOST=127.0.0.2 nod
 
 在项目目录执行。若服务自定义了 `EASYTELL_DATA_DIR`，命令行也要指定同一个目录。同时传入实际使用的原生库目录。先运行 `npm run backup -- plan` 查看各类业务文件数和总大小。它只统计，不写入。
 
-[网页数据收录规则](../lib/config/web-data.js)独立于已启用的模块。移除模块时也要保留它的数据声明。工具继续读写 `easy-baton-web-1`，跳过登录文件，只保留关闭状态的团队名单与目录。遇到未声明的数据、业务文件链接或原生会话库混放会停止。请先核对来源和保存范围，切勿为通过备份而删除原数据。
+[网页数据收录规则](../lib/config/web-data.js)合并公共范围和[后端登记表](../lib/agents/registry.js)的 `agentData` 声明，独立于启用名单。工具继续读写 `easy-baton-web-1`，跳过登录文件，只保留关闭状态的团队名单与目录。遇到未声明的数据、业务文件链接或原生会话库混放会停止。请先核对来源和保存范围，切勿为通过备份而删除原数据。
 
 正式备份前等所有 Agent、团队和原生终端没有运行中、待审批或排队任务，再暂停写入。建议在维护窗口停服后，把网页数据与原生库做同一时间点的备份。使用现有的受保护存储，避开网页目录、共享工作区和其他代码仓库。下列命令中的目录变量需要按实际存储位置设置。
 
