@@ -3,6 +3,7 @@ import {
   scheduleActiveThreadSync,
   scrollOpenedThreadToBottom,
   setActiveTurnId,
+  syncTurnSnapshot,
   syncTurnRuntime
 } from "./sync.js";
 import { DEFAULT_TURN_PAGE_SIZE } from "../ui-core.js";
@@ -11,7 +12,7 @@ import { $, state, toast } from "./context.js";
 import { pendingApprovals, rpc } from "./bridge.js";
 import { beginComposerDraft, closeComposerAutocomplete, restoreComposerDraft } from "./composer.js";
 import { onServerRequest } from "./events.js";
-import { showQuestionReplies } from "./questions.js";
+import { clearPendingQuestions, showQuestionReplies } from "./questions.js";
 import { renderContextUsage, saveThreadModel } from "./models.js";
 import { setMobileSidebarOpen } from "./panels.js";
 import { renderChanges, resetReviewState } from "./review.js";
@@ -116,6 +117,34 @@ export async function historyPage(threadId, cursor = null, itemsView = 'full',
     throw new Error('会话数据格式错误');
   }
   return { turns: page.data.slice().reverse(), nextCursor: page.nextCursor };
+}
+
+// 断线期间可能有多条排队消息完成。先找与当前页面重叠的最后一轮，
+// 没有重叠或 Pi 在终端切过分支时，从最新一页重新接上历史翻页。
+export function restoreRecentTurns({turns, nextCursor}) {
+  const thread = state.active;
+  const last = thread.turns?.at(-1);
+  const index = last ? turns.findIndex(turn => turn.id === last.id) : -1;
+  const overlap = turns[index];
+  const root = $('#conversation');
+  const follow = nearConversationBottom(root);
+  if (overlap && !(last.nativeEntryId && overlap.nativeEntryId && last.nativeEntryId !== overlap.nativeEntryId)) {
+    for (const turn of turns.slice(index)) syncTurnSnapshot(turn);
+  } else if (turns.length || last) {
+    clearConversationRuntime({keepPanel:true});
+    clearPendingQuestions(thread.id);
+    state.changes.clear();
+    resetReviewState();
+    state.turnWindow = null;
+    thread.turns = turns;
+    root.replaceChildren();
+    paintReadHistory(thread, root);
+    addHistoryControl(thread.id, nextCursor);
+    for (const request of pendingApprovals.values()) onServerRequest(request);
+    if (follow) scrollOpenedThreadToBottom();
+  }
+  const latest = turns.at(-1);
+  setActiveTurnId(latest?.status === 'inProgress' ? latest.id : '');
 }
 
 async function readOpeningPage(threadId, signal, knownMetadata) {
@@ -389,7 +418,10 @@ async function openThread(id, fallbackSummary = null, {scrollToEnd = true, sideb
       return false
     }
     if (!summary || state.active?.id !== id) {
-      if (!state.active) {
+      if (!state.active && (!state.connected || e instanceof TypeError || e?.name === 'AbortError')) {
+        // 暂时离线时保留会话编号和正文。重连后再读，避免把下一句发成新对话。
+        toast('暂时无法恢复会话，已保留草稿，联网后重试');
+      } else if (!state.active) {
         rememberActiveThread(null);
         restoreComposerDraft();
         showEmpty();

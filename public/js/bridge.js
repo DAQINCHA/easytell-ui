@@ -10,8 +10,9 @@ import { loadPermissionProfiles, renderModels, syncModelLabel } from "./models.j
 import { loadAccount } from "./settings.js";
 import {
   loadThreadSummaries,
-  scheduleActiveThreadSync,
+  recoverActiveThread,
   scheduleThreadListRefresh,
+  syncComposerSubmitState,
   syncTurnWorkingIndicator
 } from "./sync.js";
 import { renderThreads, restoreLastThread } from "./threads.js";
@@ -42,6 +43,8 @@ export function disconnect() {
 }
 
 function connect() {
+  clearTimeout(retryTimer);
+  state.events?.close();
   const events = new EventSource(apiPath('/api/events'));
   state.events = events;
   events.onmessage = event => {
@@ -51,6 +54,7 @@ function connect() {
     if (events !== state.events) return;
     state.connected = false;
     setStatus('connecting', '正在连接 ' + config.agent.name);
+    syncComposerSubmitState();
     syncTurnWorkingIndicator();
     // Network errors retry automatically. A rejected HTTP response closes the stream.
     if (events.readyState === EventSource.CLOSED) {
@@ -65,6 +69,26 @@ function connect() {
     }
   };
 }
+
+// After a sleep or a change of network the old socket can still appear open.
+// Re-subscribe to the queues and approvals before allowing another send.
+export function reconnect() {
+  if (!state.events) return;
+  state.connected = false;
+  setStatus('connecting', '正在连接 ' + config.agent.name);
+  syncComposerSubmitState();
+  syncTurnWorkingIndicator();
+  connect();
+}
+
+window.addEventListener('online', reconnect);
+window.addEventListener('offline', () => {
+  if (!state.events) return;
+  state.connected = false;
+  setStatus('connecting', '网络已断开，等待重连');
+  syncComposerSubmitState();
+  syncTurnWorkingIndicator();
+});
 
 // Let a pending edit finish before switching, especially a queue withdrawal
 // whose reply is the only remaining copy of the original draft.
@@ -153,8 +177,8 @@ function handle(message) {
       setStatus('connected', config.agent.name + ' 已连接');
       if (shouldLoad) {
         syncTurnWorkingIndicator();
+        recoverActiveThread();
         loadInitial();
-        scheduleActiveThreadSync(0)
       }
     }
     else {
@@ -162,6 +186,7 @@ function handle(message) {
       setStatus('connecting', message.error || '正在连接 ' + config.agent.name);
       syncTurnWorkingIndicator()
     }
+    syncComposerSubmitState();
     return;
   }
   if (message.type === 'bridge/approvals') reconcileApprovals(message.requests);
@@ -184,6 +209,7 @@ function setStatus(kind, text) {
 
 async function loadInitial(refreshAccount = false) {
   const origin = config;
+  const events = state.events;
   loadAccount(refreshAccount);
   const permissions = loadPermissionProfiles({refresh: true});
   const restore = restoreLastThread();
@@ -196,7 +222,7 @@ async function loadInitial(refreshAccount = false) {
       loadThreadSummaries().then(() => {
         if (origin === config) scheduleThreadListRefresh();
       }).catch (error => {
-        if (origin !== config) return;
+        if (origin !== config || events !== state.events) return;
         const placeholder = list.querySelector('.startup-pending');
         if (placeholder) {
           placeholder.classList.remove('startup-pending');
@@ -205,7 +231,7 @@ async function loadInitial(refreshAccount = false) {
         throw error;
       }).finally(finishList),
       rpc('model/list', {limit: 200, cwd:config.defaultCwd}).then(result => {
-        if (origin !== config) return;
+        if (origin !== config || events !== state.events) return;
         state.models = filterAppModels(result.data || []);
         renderModels();
       }).finally(() => {
@@ -215,7 +241,7 @@ async function loadInitial(refreshAccount = false) {
       permissions
     ]);
   } catch (e) {
-    if (origin === config) toast(e.message);
+    if (origin === config && events === state.events) toast(e.message);
   }
 }
 

@@ -27,7 +27,8 @@ import {
   renderContextUsage,
   renderModels,
   saveThreadModel,
-  syncPermissionControl
+  syncPermissionControl,
+  turnSettingsBlockReason
 } from "./models.js";
 import {
   addStartedThread,
@@ -426,21 +427,33 @@ export function restoreComposerDraft(threadId = state.active?.id) {
   resizePrompt();
 }
 
+function connectionBlockReason() {
+  if (!state.connected) return '连接已断开，请等待重新连接';
+  if (state.recovering || (!state.active && rememberedThreadId)) return '正在恢复会话，请稍后重试';
+  return '';
+}
+
 function syncAttachmentUploadControls() {
   const incomplete = state.composerMentions.filter(incompleteAttachment);
   const uploading = incomplete.some(item => !item.error);
-  attachmentButton.disabled = uploading;
+  const blocked = !!connectionBlockReason();
+  attachmentButton.disabled = uploading || blocked;
   if (uploading) {
     if (attachmentButton.getAttribute('aria-busy') !== 'true') beginPending(attachmentButton)
   } else endPending(attachmentButton);
   attachmentButton.setAttribute('aria-label', uploading ? '正在上传附件…' : '附加文件');
-  $('#sendButton').disabled = $('#insertNow').disabled = incomplete.length > 0;
+  $('#sendButton').disabled = $('#insertNow').disabled = blocked || incomplete.length > 0;
 }
 
-attachmentButton.onclick = () => attachmentInput.click();
+let pickerDraft;
+attachmentButton.onclick = () => {
+  pickerDraft = composerDraftId;
+  attachmentInput.click();
+};
 attachmentInput.onchange = () => {
   const files = [...attachmentInput.files];
   attachmentInput.value = '';
+  if (pickerDraft !== composerDraftId) return toast('会话已切换，请重新选择附件');
   queueAttachmentUploads(files);
 };
 $('#prompt').addEventListener('paste', event => {
@@ -456,6 +469,8 @@ $('#prompt').addEventListener('paste', event => {
 
 function queueAttachmentUploads(files) {
   if (!files.length) return;
+  // 手机从相册返回时可能正在同步历史。原草稿仍在就接收附件，发送继续等待同步完成。
+  if (!state.active && rememberedThreadId) return toast('会话正在加载，请稍后添加附件');
   const draftId = composerDraftId;
   for (const file of files) {
     const extension = file.type.match(/^image\/(png|jpeg|gif|webp|bmp|avif)$/i)?.[1];
@@ -526,17 +541,19 @@ function turnOptions(cwd) {
 }
 
 async function compactThread() {
-  const threadId = state.active?.id;
-  const reason = compactBlockReason();
+  const origin = state, threadId = state.active?.id;
+  const current = () => origin === state && threadId === state.active?.id;
+  const reason = connectionBlockReason() || compactBlockReason();
   if (reason) return toast(reason);
   try {
     if (state.active.canAcceptDirectInput !== true) await resumeActiveThread();
-    if (state.active?.id !== threadId) return;
+    if (!current() || connectionBlockReason()) return;
     await rpc('thread/compact/start', {threadId});
+    if (!current()) return;
     toast('已开始压缩上下文');
     scheduleActiveThreadSync(0);
   } catch (error) {
-    toast(error.message, 5200)
+    if (current()) toast(error.message, 5200)
   }
 }
 
@@ -580,13 +597,17 @@ export let submitting = false;
 // 答案始终按纯文本处理，不借用主输入框，也不把回答排到正在等待它的任务后面。
 export async function sendQuestionAnswer(threadId, sourceTurnId, text) {
   if (submitting) throw new Error('正在发送消息，请稍后重试');
-  if (!state.connected || state.active?.id !== threadId) throw new Error('会话已切换或连接已断开');
+  if (state.active?.id !== threadId) throw new Error('会话已切换，回答未发送');
+  const blocked = connectionBlockReason();
+  if (blocked) throw new Error(blocked);
   if (currentQueue()?.compacting) throw new Error('请等待上下文压缩完成');
   submitting = true;
   try {
     if (!activeTurnId() && state.active.canAcceptDirectInput !== true) await resumeActiveThread();
     if (state.active?.id !== threadId) throw new Error('会话已切换，回答未发送');
     const running = activeTurnId(), cwd = currentComposerCwd() || state.config.home;
+    const reason = connectionBlockReason() || (!running && turnSettingsBlockReason());
+    if (reason) throw new Error(reason);
     const input = [{type: 'text', text}];
     if (running) {
       if (running !== sourceTurnId) throw new Error('当前任务已切换，回答未发送');
@@ -627,7 +648,8 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
   if (submitting) return;
   const field = $('#prompt');
   const origin = state.active?.id;
-  if (!origin && rememberedThreadId) return toast('会话正在加载，请稍后发送。');
+  const blocked = connectionBlockReason();
+  if (blocked) return toast(blocked);
   let text = field.value.trim();
   if (!hasComposerInput() && !attachments.length) {
     const turnId = activeTurnId();
@@ -694,7 +716,8 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
   }
   const turnId = activeTurnId();
   if (insert && (!turnId || state.planMode)) return toast('计划消息需要单独执行');
-  if (!state.selectedModel) return toast('请等待模型加载完成');
+  const reason = connectionBlockReason() || turnSettingsBlockReason();
+  if (reason) return toast(reason);
   if (currentQueue()?.compacting) return toast('请等待上下文压缩完成');
   const files = state.composerMentions.filter(item => item.source === 'attachment');
   if (files.some(file => !file.path)) return;
@@ -719,6 +742,8 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
       await resumeActiveThread();
     }
     if (composerDraftId !== draft || (origin && origin !== state.active?.id)) return;
+    const unavailable = connectionBlockReason();
+    if (unavailable) return toast(unavailable);
     const threadId = state.active.id;
     const turn = {threadId, input, ...settings};
     if (insert) {

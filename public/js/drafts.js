@@ -10,16 +10,24 @@ let activeKey, lastValue, saveTimer;
 function read(key) {
   if (unsaved.has(key)) return unsaved.get(key);
   try {
-    return localStorage.getItem(key);
+    // 本页编辑过的草稿优先。新窗口仍能接续上次保存在浏览器里的内容。
+    const own = sessionStorage.getItem(key);
+    return own === null ? localStorage.getItem(key) : own || null;
   } catch {
     return null;
   }
 }
 
-function write(key, value) {
+function write(key, value, previous = read(key)) {
   try {
-    if (value === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, value);
+    if (value === null) {
+      // 另一标签页可能已经写入不同内容。清空本页时不要一起删除它。
+      if (localStorage.getItem(key) === previous) localStorage.removeItem(key);
+      sessionStorage.setItem(key, '');
+    } else {
+      sessionStorage.setItem(key, value);
+      localStorage.setItem(key, value);
+    }
     unsaved.delete(key);
     return true;
   } catch {
@@ -42,7 +50,7 @@ function flush() {
   saveTimer = null;
   const value = serialize();
   // 只保存本页的改动，避免刷新旧标签页时覆盖其他窗口的新草稿。
-  if (value !== lastValue) write(activeKey, value);
+  if (value !== lastValue) write(activeKey, value, lastValue);
   lastValue = value;
 }
 

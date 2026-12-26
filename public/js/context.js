@@ -37,6 +37,8 @@ const initialState = () => ({
   activeReview: null,
   account: null,
   connected: false,
+  recovering: false,
+  turnRevision: 0,
   config
 });
 

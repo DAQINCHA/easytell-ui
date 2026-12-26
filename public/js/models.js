@@ -1,4 +1,4 @@
-import { agentStorage } from "./access.js";
+import { agentStorage, tabSelection } from "./access.js";
 import { codexIcon, codexIconSvg } from "../codex-icons.js";
 import { createLatestRequestGate, createModelPreferences } from "../ui-core.js";
 import { $, escapeHtml, state, toast } from "./context.js";
@@ -16,12 +16,13 @@ function modelPreferences() {
 // 启动时模型列表可能先于上次会话的历史记录返回。
 const modelThreadId = () => state.active?.id ?? rememberedThreadId;
 const permissionProfileRequestGate = createLatestRequestGate();
-let permissionProfilesCwd;
+let permissionProfilesCwd, permissionProfilesReady = false;
 export function resetAgentModels() {
   closeModelMenu();
   closePermissionMenu();
   permissionProfileRequestGate.next();
   permissionProfilesCwd = undefined;
+  permissionProfilesReady = false;
   $('#effortSelect').replaceChildren();
   $('#modelMenu').replaceChildren();
 }
@@ -44,6 +45,14 @@ function selectedModel() {
   return state.models.find(x => x.model === state.selectedModel)
 }
 
+export function turnSettingsBlockReason() {
+  const model = selectedModel();
+  if (!model) return '请等待模型加载完成';
+  if (model.needsOptions) return model.loading ? '正在读取思考强度，请稍后发送' : '思考强度加载失败，请重新选择模型';
+  if (!state.planMode && waitingForProfile()) return '尚未读取已选权限，请打开权限菜单重试或重新选择';
+  return '';
+}
+
 function renderModels(options) {
   const {model, effort, efforts} = modelPreferences().load(state.models, modelThreadId(), options);
   state.selectedModel = model;
@@ -56,22 +65,26 @@ function renderModels(options) {
     option.selected = value === effort;
     select.append(option);
   }
-  syncModelLabel();
   const selected = selectedModel();
   if (selected?.needsOptions && !selected.loading) {
-    selected.loading = true;
-    rpc('model/list', {model, cwd:state.config.defaultCwd}).then(({data}) => {
-      if (data?.[0]?.model !== model) return;
+    selected.loading = rpc('model/list', {model, cwd:state.config.defaultCwd}).then(({data}) => {
+      if (data?.[0]?.model !== model || data[0].needsOptions) throw new Error('无法读取该模型的思考强度');
       Object.assign(selected, data[0], {isDefault:false});
       if (selected === selectedModel()) renderModels({model});
     }).catch(error => {
       if (selected === selectedModel()) toast(error.message);
-    }).finally(() => { selected.loading = false; });
+    }).finally(() => {
+      selected.loading = null;
+      if (selected === selectedModel()) syncModelLabel();
+    });
   }
+  syncModelLabel();
   if (!$('#modelMenu').hidden) renderModelMenuMain();
 }
 
 export function saveThreadModel(threadId, options) {
+  // Pi 的非默认模型会先返回临时的 auto，不能拿它覆盖已保存的强度。
+  if (selectedModel()?.needsOptions) return;
   modelPreferences().save(threadId, {model: state.selectedModel, effort: $('#effortSelect').value}, options);
 }
 
@@ -79,18 +92,22 @@ export function deleteThreadModel(threadId) {
   modelPreferences().remove(threadId);
 }
 
-function chooseModel(model) {
+async function chooseModel(model) {
   closeModelMenu();
   renderModels({model, previousEffort: $('#effortSelect').value});
-  toast(`模型：${modelDisplay(selectedModel())}`);
-  saveThreadModel(modelThreadId(), {manual: true});
+  const selected = selectedModel(), threadId = modelThreadId();
+  toast(`模型：${modelDisplay(selected)}`);
+  if (selected?.loading) await selected.loading;
+  if (selected === selectedModel() && threadId === modelThreadId()) saveThreadModel(threadId, {manual: true});
 }
 
 function syncModelLabel() {
   const model = selectedModel();
   const compact = document.documentElement.classList.contains('mobile-device');
   $('#modelLabel').textContent = modelDisplay(model, compact);
-  $('#effortLabel').textContent = reasoningLabel($('#effortSelect').value, true)
+  $('#effortLabel').textContent = model?.needsOptions
+    ? (model.loading ? '加载中' : '请重选模型')
+    : reasoningLabel($('#effortSelect').value, true)
 }
 
 window.addEventListener('easy-baton:layout-change', () => {
@@ -143,6 +160,7 @@ function renderModelMenuMain() {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'model-effort-row';
+    button.disabled = !!model?.needsOptions;
     button.dataset.value = option.value;
     button.setAttribute('aria-checked', String(option.selected));
     button.innerHTML = `<span>${escapeHtml(option.textContent)}</span><span class="model-check">${option.selected ? codexIcon('check') : ''}</span>`;
@@ -232,12 +250,16 @@ const RESERVED_PERMISSION_PROFILE_IDS = new Set(['default', 'guardian-approvals'
 
 function permissionProfileCwd() {
   if (state.projectless) return null;
-  const path = state.active?.cwd || state.workspaceContext?.cwd || agentStorage.getItem('easy-baton-project') || state.config.defaultCwd || null;
+  const path = state.active?.cwd || state.workspaceContext?.cwd || tabSelection.getItem('easy-baton-project') || state.config.defaultCwd || null;
   return typeof path === 'string' && path.startsWith('~') ? state.config.home+path.slice(1) : path
 }
 
 function permissionProfileId(mode = state.permissionMode) {
   return String(mode || '').startsWith(PERMISSION_PROFILE_PREFIX) ? String(mode).slice(PERMISSION_PROFILE_PREFIX.length) : null
+}
+
+function waitingForProfile() {
+  return state.config.capabilities.permissions && !state.config.team && permissionProfileId() && !permissionProfilesReady;
 }
 
 function autoReviewSupported() {
@@ -266,6 +288,7 @@ function permissionModeAvailable(mode = state.permissionMode) {
 }
 
 function normalizePermissionMode() {
+  if (waitingForProfile()) return;
   // Account type is loaded asynchronously. Do not forget the saved
   // auto-review choice while waiting for the first account response.
   if (!state.account && state.permissionMode === 'guardian-approvals') return;
@@ -298,10 +321,16 @@ async function loadPermissionProfiles({refresh = false} = {}) {
   if (!refresh && cwd === permissionProfilesCwd) return;
   // null is a projectless task. undefined means no successful or pending request.
   permissionProfilesCwd = cwd;
+  permissionProfilesReady = false;
+  state.permissionProfiles = [];
+  syncPermissionControl();
   const requestId = permissionProfileRequestGate.next();
   try {
     const result = await rpc('permissionProfile/list', {cwd, limit: 100});
-    if (permissionProfileRequestGate.isCurrent(requestId)) setPermissionProfiles(result.data || [])
+    if (!permissionProfileRequestGate.isCurrent(requestId)) return;
+    permissionProfilesReady = Array.isArray(result.data);
+    if (!permissionProfilesReady) permissionProfilesCwd = undefined;
+    setPermissionProfiles(result.data)
   } catch {
     if (!permissionProfileRequestGate.isCurrent(requestId)) return;
     permissionProfilesCwd = undefined;
@@ -353,7 +382,8 @@ function renderPermissionMenu() {
 function syncPermissionControl() {
   if (!state.config.capabilities.permissions) return;
   const selected = selectedPermission();
-  const current = state.planMode ? {mode: 'plan', icon: 'list', label: '计划模式'} : selected;
+  const current = state.planMode ? {mode: 'plan', icon: 'list', label: '计划模式'}
+    : waitingForProfile() ? {mode: state.permissionMode, icon:'file', label:'等待读取权限'} : selected;
   const button = $('#modeButton');
   button.dataset.permissionMode = current.mode;
   $('#modeIcon').innerHTML = codexIconSvg(current.icon);

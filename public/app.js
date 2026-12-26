@@ -1,5 +1,5 @@
 import { initAgent } from "./js/agent.js";
-import { agentStorage, config, selectAgent } from "./js/access.js";
+import { config, selectAgent, tabSelection } from "./js/access.js";
 import { captureDraft } from "./js/drafts.js";
 import { resetAgentQuestions } from "./js/questions.js";
 import { handleImageError } from "./js/reply-media.js";
@@ -11,14 +11,14 @@ import { initThreadSearch } from "./js/thread-search.js";
 import { copyMessageText } from "./js/user-message.js";
 import {
   activeThreadSyncTimer,
-  scheduleActiveThreadSync,
+  recoverActiveThread,
   scheduleThreadListRefresh,
   syncComposerSubmitState,
   threadListTimer
 } from "./js/sync.js";
 import { brandMark } from "./brand.js";
 import { hydrateCodexIcons } from "./codex-icons.js";
-import { connect, disconnect, pendingEdits, rpc, setStatus } from "./js/bridge.js";
+import { connect, disconnect, pendingEdits, reconnect, rpc, setStatus } from "./js/bridge.js";
 import { compactThread, handlePromptInput, handlePromptKeydown, submitPrompt, submitting } from "./js/composer.js";
 import { $, resetAgentState, state, toast } from "./js/context.js";
 import {
@@ -230,15 +230,19 @@ $('#accountLogout').onclick = async() => {
     toast(error.message)
   }
 };
+let hiddenSince;
 document.addEventListener('visibilitychange', () => {
   clearTimeout(threadListTimer);
   clearTimeout(activeThreadSyncTimer);
   clearTimeout(accountUsageRefreshTimer);
-  if (!document.hidden) {
+  if (document.hidden) {
+    hiddenSince = Date.now();
+  } else {
     syncTaskNotifySettings();
     scheduleAccountUsageRefresh();
+    if (!state.connected || Date.now() - hiddenSince > 30000) return reconnect();
     scheduleThreadListRefresh(0);
-    scheduleActiveThreadSync(0);
+    recoverActiveThread();
   }
 });
 
@@ -355,7 +359,7 @@ function startAgent() {
     connect();
     return;
   }
-  const savedProject = config.team ? null : agentStorage.getItem('easy-baton-project');
+  const savedProject = config.team ? null : tabSelection.getItem('easy-baton-project');
   syncPermissionControl();
   setWorkspace(config.projectless || savedProject === '~' ? null : savedProject || config.defaultCwd || '.');
   refreshComposerPlaceholder();

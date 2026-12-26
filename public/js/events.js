@@ -24,6 +24,9 @@ import {
 import { imageCwd, syncWorkedForDivider, turnDurationMs, upsertItem } from "./timeline.js";
 
 function onNotification(method, p) {
+  if ((method === 'turn/started' || method === 'turn/completed') && p.threadId === state.active?.id) {
+    state.turnRevision++;
+  }
   if (method === 'thread/archived' || method === 'thread/unarchived' || method === 'thread/deleted') invalidateArchiveCount();
   if (method === 'thread/archived' || method === 'thread/deleted') {
     clearPendingQuestions(p.threadId);

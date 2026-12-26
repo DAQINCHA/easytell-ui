@@ -4,8 +4,8 @@ import { createLatestRequestGate } from "../ui-core.js";
 import { rpc } from "./bridge.js";
 import { syncAttachmentUploadControls } from "./composer.js";
 import { scheduleDraftSave } from "./drafts.js";
-import { $, hasComposerInput, scrollBottom, state } from "./context.js";
-import { finishConversationRead, nearConversationBottom, subscribeToLoadedThread } from "./history.js";
+import { $, hasComposerInput, scrollBottom, state, toast } from "./context.js";
+import { finishConversationRead, historyPage, nearConversationBottom, restoreRecentTurns, subscribeToLoadedThread } from "./history.js";
 import { updateContextUsage } from "./models.js";
 import { currentSidebarProjectKey, renderThreads, renderThreadTitle, sidebarProjectKey, titleOf } from "./threads.js";
 import { restoreQuestions } from "./questions.js";
@@ -107,9 +107,19 @@ function refreshThreadsSoon({historyChanged = false} = {}) {
 function resetActiveThreadSync() {
   finishConversationRead();
   activeThreadSyncGeneration++;
+  state.recovering = false;
   clearTimeout(activeThreadSyncTimer);
   activeThreadSyncTimer = null;
   activeThreadSyncSignature = ''
+}
+
+export function recoverActiveThread() {
+  if (!state.active || document.hidden || !state.connected ||
+      $('#conversation').getAttribute('aria-busy') === 'true') return;
+  state.recovering = true;
+  state.turnRevision++;
+  syncComposerSubmitState();
+  scheduleActiveThreadSync(0);
 }
 
 function scheduleActiveThreadSync(delay = ACTIVE_THREAD_SYNC_IDLE_MS, openingTurn) {
@@ -118,7 +128,7 @@ function scheduleActiveThreadSync(delay = ACTIVE_THREAD_SYNC_IDLE_MS, openingTur
   if (!document.hidden && state.connected) activeThreadSyncTimer = setTimeout(syncActiveThread, delay, openingTurn)
 }
 
-async function latestThreadTurn(threadId, openingTurn) {
+async function latestThreadTurn(threadId, openingTurn, page) {
   const generation = activeThreadSyncGeneration;
   const current = () => generation === activeThreadSyncGeneration && threadId === state.active?.id;
   try {
@@ -135,6 +145,7 @@ async function latestThreadTurn(threadId, openingTurn) {
         openingTurn === state.active.turns?.at(-1) && state.active.status?.type !== 'active' && !activeTurnId()) return null;
   } catch {}
   if (!current()) return null;
+  if (page) return page.turns.at(-1);
   try {
     const result = await rpc('thread/turns/list', {threadId, limit: 1, sortDirection: 'desc', itemsView: 'full'});
     return result.data?.[0] || null
@@ -227,25 +238,52 @@ function syncActiveThread(openingTurn) {
 }
 
 async function runActiveThreadSync(openingTurn) {
-  if (!state.active) {
+  if (!state.active || !state.connected) {
     scheduleActiveThreadSync();
     return
   }
   const generation = activeThreadSyncGeneration, threadId = state.active.id;
+  const {turnRevision, recovering} = state;
+  const current = () => generation === activeThreadSyncGeneration && threadId === state.active?.id && state.connected;
   let nextDelay = ACTIVE_THREAD_SYNC_IDLE_MS;
   try {
-    const turn = await latestThreadTurn(threadId, openingTurn);
-    if (generation !== activeThreadSyncGeneration || threadId !== state.active?.id) return;
+    let page;
+    if (recovering) {
+      try {
+        page = await historyPage(threadId);
+      } catch (error) {
+        if (!current() || error.name === 'AbortError' || error instanceof TypeError) return;
+        // 与打开历史时使用相同的兼容路径，兼顾不支持分页的 CLI。
+        const {thread} = await rpc('thread/read', {threadId, includeTurns:true});
+        page = {turns:thread.turns || []};
+      }
+    }
+    if (!current() || turnRevision !== state.turnRevision) return;
+    const turn = await latestThreadTurn(threadId, openingTurn, page);
+    if (!current() || turnRevision !== state.turnRevision) return;
+    if (page) {
+      // 活跃的 CLI 可能已经写入新一轮，本地实时快照比历史页更新。
+      if (turn?.status === 'inProgress') {
+        if (page.turns.at(-1)?.id === turn.id) page.turns.pop();
+        page.turns.push(turn);
+      }
+      restoreRecentTurns(page);
+      state.recovering = false;
+      syncComposerSubmitState();
+    }
     if (turn) {
       const signature = JSON.stringify(turn);
       nextDelay = turn.status === 'inProgress' ? ACTIVE_THREAD_SYNC_ACTIVE_MS : ACTIVE_THREAD_SYNC_IDLE_MS;
-      if (signature !== activeThreadSyncSignature) {
-        activeThreadSyncSignature = signature;
-        syncTurnSnapshot(turn, threadId)
-      }
+      if (!page && signature !== activeThreadSyncSignature) syncTurnSnapshot(turn, threadId);
+      activeThreadSyncSignature = signature;
     }
-  } catch {} finally {
-    if (generation === activeThreadSyncGeneration && threadId === state.active?.id) scheduleActiveThreadSync(nextDelay)
+  } catch {
+    if (recovering && current() && turnRevision === state.turnRevision) {
+      nextDelay = 5000;
+      toast('暂时无法同步会话，正在重试。草稿已保留。');
+    }
+  } finally {
+    if (current()) scheduleActiveThreadSync(turnRevision !== state.turnRevision ? 0 : nextDelay);
   }
 }
 

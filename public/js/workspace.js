@@ -1,4 +1,4 @@
-import { agentFetch, agentKey, agentStorage } from "./access.js";
+import { agentFetch, agentKey, agentStorage, tabSelection } from "./access.js";
 import { resolveComposerPlaceholder } from "../ui-core.js";
 import { codexIcon } from "../codex-icons.js";
 import { beginPending } from "../ui-motion.js";
@@ -289,7 +289,7 @@ function setWorkspace(path, {remember = true} = {}) {
   }
   $('#projectPath').textContent = path ? shortPath(path) : '~';
   $('#projectName').textContent = state.workspaceContext?.project || '任务';
-  if (remember) agentStorage.setItem('easy-baton-project', path ?? '~');
+  if (remember) tabSelection.setItem('easy-baton-project', path ?? '~');
   syncProjectControl();
   if (!state.active) showEmpty();
   loadPermissionProfiles();

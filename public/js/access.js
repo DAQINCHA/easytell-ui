@@ -36,6 +36,25 @@ export const agentStorage = {
   removeItem:key => localStorage.removeItem(agentKey(key)),
 };
 
+// 新标签页沿用上次打开的位置。此后只用当前标签页的选择，
+// 包括明确选了“新对话”的空值。刷新及切换 Agent 时也不会跟着其它页面跳转。
+export const tabSelection = {
+  getItem(key) {
+    const scoped = agentKey(key);
+    const saved = sessionStorage.getItem(scoped);
+    if (saved !== null) return saved || null;
+    const initial = localStorage.getItem(scoped);
+    sessionStorage.setItem(scoped, initial || '');
+    return initial;
+  },
+  setItem(key, value, remember = true) {
+    sessionStorage.setItem(agentKey(key), value ?? '');
+    if (!remember) return;
+    if (value == null) agentStorage.removeItem(key);
+    else agentStorage.setItem(key, value);
+  },
+};
+
 export function workspaceKey(name) {
   return config.team ? name + ':' + config.workspaceId : name;
 }

@@ -1,5 +1,5 @@
 import { renderQueue } from "./queue.js";
-import { agentKey, agentStorage, workspaceKey as storageKey } from "./access.js";
+import { agentKey, agentStorage, tabSelection, workspaceKey as storageKey } from "./access.js";
 import { currentFolder, groupFor, groupKey, groupMenu, teamGroups, syncGroupControl } from "./team-groups.js";
 import { sessionOptions } from "./versions.js";
 import { invalidateThreadSummaries, refreshThreadList, resetActiveThreadSync, setActiveTurnId } from "./sync.js";
@@ -27,8 +27,8 @@ const THREAD_RESTORE_MS = 5 * 60_000;
 // 当前标签页的会话和草稿始终一起切换，断线重连时不采用其他窗口的新选择。
 let rememberedThreadId, leftAt, expiredThreadId;
 function readThreadSelection() {
-  rememberedThreadId = agentStorage.getItem(ACTIVE_THREAD_STORAGE_KEY);
-  leftAt = Number(agentStorage.getItem(THREAD_LEFT_AT_KEY));
+  rememberedThreadId = tabSelection.getItem(ACTIVE_THREAD_STORAGE_KEY);
+  leftAt = Number(tabSelection.getItem(THREAD_LEFT_AT_KEY));
   expiredThreadId = null;
   // 超时先按新会话准备输入框和模型，避免把新消息写进旧草稿。
   if (rememberedThreadId && leftAt > 0 && Date.now() - leftAt >= THREAD_RESTORE_MS && !hasThreadDraft(rememberedThreadId)) {
@@ -40,9 +40,9 @@ readThreadSelection();
 
 // 后台页面可能被直接回收。仍在内存时切回来只清掉离开时间，不切换会话。
 function recordThreadVisibility(hidden) {
-  if (!rememberedThreadId || agentStorage.getItem(ACTIVE_THREAD_STORAGE_KEY) !== rememberedThreadId) return;
-  if (hidden) agentStorage.setItem(THREAD_LEFT_AT_KEY, String(Date.now()));
-  else agentStorage.removeItem(THREAD_LEFT_AT_KEY);
+  if (!rememberedThreadId) return;
+  tabSelection.setItem(THREAD_LEFT_AT_KEY, hidden ? String(Date.now()) : null,
+    agentStorage.getItem(ACTIVE_THREAD_STORAGE_KEY) === rememberedThreadId);
 }
 document.addEventListener('visibilitychange', () => recordThreadVisibility(document.hidden));
 window.addEventListener('pagehide', () => recordThreadVisibility(true));
@@ -90,9 +90,11 @@ export function restoreAgentThreads() {
   $('.sidebar-scroll').scrollTop = 0;
 }
 
-function clearConversationRuntime() {
-  if (!$('#sideChatPanel').hidden) setSidePanelOpen(false);
-  else disposeSideChat();
+function clearConversationRuntime({keepPanel = false} = {}) {
+  if (!keepPanel) {
+    if (!$('#sideChatPanel').hidden) setSidePanelOpen(false);
+    else disposeSideChat();
+  }
   stopHistoryAnchor();
   clearHistoryControls();
   state.historyScrollTop = 0;
@@ -109,15 +111,15 @@ function clearConversationRuntime() {
   renderSideTasks()
 }
 
-function rememberActiveThread(id) {
+function rememberActiveThread(id, remember = true) {
   expiredThreadId = null;
   rememberedThreadId = id;
   if (id) {
-    agentStorage.setItem(ACTIVE_THREAD_STORAGE_KEY, String(id));
+    tabSelection.setItem(ACTIVE_THREAD_STORAGE_KEY, String(id));
     recordThreadVisibility(document.hidden);
   } else {
-    agentStorage.removeItem(ACTIVE_THREAD_STORAGE_KEY);
-    agentStorage.removeItem(THREAD_LEFT_AT_KEY);
+    tabSelection.setItem(ACTIVE_THREAD_STORAGE_KEY, null, remember);
+    tabSelection.setItem(THREAD_LEFT_AT_KEY, null, remember);
   }
 }
 
@@ -139,9 +141,9 @@ export async function restoreLastThread() {
     // 等待期间用户可能已开始输入，或从搜索结果打开另一条会话。
     if (hasComposerInput() || state.newGroupId !== undefined || $('#conversation').getAttribute('aria-busy') === 'true') return;
     return openThread(threadId, null, {metadata});
-  } else if (thread && agentStorage.getItem(ACTIVE_THREAD_STORAGE_KEY) === threadId &&
-      Number(agentStorage.getItem(THREAD_LEFT_AT_KEY)) === leftAt) {
-    rememberActiveThread(null);
+  } else if (thread) {
+    rememberActiveThread(null, agentStorage.getItem(ACTIVE_THREAD_STORAGE_KEY) === threadId &&
+      Number(agentStorage.getItem(THREAD_LEFT_AT_KEY)) === leftAt);
   }
 }
 

@@ -84,8 +84,10 @@ export function initTaskNotifications() {
     input.onchange = async () => {
       status.textContent = '';
       if (id === 'notifySystem' && input.checked && Notification.permission === 'default') {
+        const origin = state;
         input.disabled = true;
         try { await Notification.requestPermission() } catch {}
+        if (origin !== state) return syncTaskNotifySettings();
         input.checked = Notification.permission === 'granted';
         if (!input.checked) status.textContent = nativeNotifications ? '未获得 Mac 通知权限。' : '未获得浏览器通知权限。';
       }
