@@ -1,0 +1,29 @@
+export function agentMessageText(item = {}, fallback = "") {
+  let text;
+  if (typeof item.text === "string") text = item.text;
+  else if (typeof item.content === "string") text = item.content;
+  else if (!Array.isArray(item.content)) text = fallback;
+  else text = item.content.map((part) => {
+    if (typeof part === "string") return part;
+    if (!part || typeof part !== "object") return "";
+    return typeof part.text === "string" ? part.text
+      : typeof part.content === "string" ? part.content
+        : typeof part.value === "string" ? part.value : "";
+  }).join("") || fallback;
+  return stripAgentInternalMarkup(text);
+}
+
+export function stripAgentInternalMarkup(value = "") {
+  const source = String(value || "");
+  const cleaned = source.replace(/\n*<oai-mem-citation>\s*[\s\S]*?<\/oai-mem-citation>\s*/gi, "");
+  return cleaned === source ? source : cleaned.trimEnd();
+}
+
+export function requestWaitingState(request) {
+  switch (request.method) {
+    case "item/tool/requestUserInput": return "waitingOnUserInput";
+    case "item/commandExecution/requestApproval":
+    case "item/fileChange/requestApproval":
+    case "item/permissions/requestApproval": return "waitingOnApproval";
+  }
+}

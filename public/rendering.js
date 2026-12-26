@@ -2,6 +2,9 @@ import { apiPath, config, workspaceUploadPath } from './js/access.js';
 import { isShareAddress, sharedMedia } from './js/shared-media.js';
 import { escapeHtml, renderMarkdown, patchMarkdownEl } from "./markdown.js";
 import { codexIcon } from "./codex-icons.js";
+import { stripAgentInternalMarkup } from "./js/agent-messages.js";
+
+export { agentMessageText, stripAgentInternalMarkup } from "./js/agent-messages.js";
 
 const decodeAttribute = (value = "") => String(value)
   .replaceAll("&amp;", "&")
@@ -9,27 +12,6 @@ const decodeAttribute = (value = "") => String(value)
   .replaceAll("&#39;", "'")
   .replaceAll("&lt;", "<")
   .replaceAll("&gt;", ">");
-
-export function agentMessageText(item = {}, fallback = "") {
-  let text;
-  if (typeof item.text === "string") text = item.text;
-  else if (typeof item.content === "string") text = item.content;
-  else if (!Array.isArray(item.content)) text = fallback;
-  else text = item.content.map((part) => {
-    if (typeof part === "string") return part;
-    if (!part || typeof part !== "object") return "";
-    return typeof part.text === "string" ? part.text
-      : typeof part.content === "string" ? part.content
-        : typeof part.value === "string" ? part.value : "";
-  }).join("") || fallback;
-  return stripAgentInternalMarkup(text);
-}
-
-export function stripAgentInternalMarkup(value = "") {
-  const source = String(value || "");
-  const cleaned = source.replace(/\n*<oai-mem-citation>\s*[\s\S]*?<\/oai-mem-citation>\s*/gi, "");
-  return cleaned === source ? source : cleaned.trimEnd();
-}
 
 const questionTitle = question => question.title || question.question || "";
 const optionLabel = option => typeof option === "string" ? option : option.label;

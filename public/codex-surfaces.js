@@ -3,14 +3,7 @@ export const waitingStates = {
   waitingOnUserInput: {icon:"circleHelp", label:"有问题待回答"},
 };
 
-export function requestWaitingState(request) {
-  switch (request.method) {
-    case "item/tool/requestUserInput": return "waitingOnUserInput";
-    case "item/commandExecution/requestApproval":
-    case "item/fileChange/requestApproval":
-    case "item/permissions/requestApproval": return "waitingOnApproval";
-  }
-}
+export { requestWaitingState } from "./js/agent-messages.js";
 
 // 主会话由对应的 Agent 标记。子任务和临时会话不单独发出通知。
 export async function taskNotificationThread({threadId, turn}, request, cached) {
