@@ -17,23 +17,21 @@ function overlayPanelsEnabled() {
   return matchMedia('(max-width:1200px)').matches
 }
 
+// 左栏和页面外观共用，右栏仍按 Agent 记住工具面板宽度。
 const panelSizes = {
-  left: {initial:260, min:220},
-  right: {initial:340, min:280}
+  left: {initial:260, min:220, key:'easy-baton-panel-width-left', storage:localStorage},
+  right: {initial:340, min:280, key:'easy-baton-panel-width-right', storage:agentStorage}
 };
 const panelResizers = document.querySelectorAll('[data-resize-panel]');
-function readPanelSizes() {
-  document.documentElement.classList.toggle('sidebar-collapsed', agentStorage.getItem('easy-baton-sidebar-collapsed') === 'true');
-  for (const [side, size] of Object.entries(panelSizes)) {
-    size.key = 'easy-baton-panel-width-' + side;
-    size.preferred = size.initial;
-    try {
-      const saved = Number(agentStorage.getItem(size.key));
-      if (Number.isFinite(saved) && saved >= size.min) size.preferred = saved;
-    } catch {}
-  }
+function readPanelSize(size) {
+  size.preferred = size.initial;
+  try {
+    const saved = Number(size.storage.getItem(size.key));
+    if (Number.isFinite(saved) && saved >= size.min) size.preferred = saved;
+  } catch {}
 }
-readPanelSizes();
+readPanelSize(panelSizes.left);
+readPanelSize(panelSizes.right);
 
 // 窗口暂时变窄时只限制显示宽度，不覆盖用户拖动保存的值。
 function syncPanelWidths() {
@@ -71,7 +69,7 @@ function bindPanelResizer(handle) {
   }
   function save() {
     try {
-      agentStorage.setItem(size.key, String(size.preferred));
+      size.storage.setItem(size.key, String(size.preferred));
     } catch {
       toast('浏览器无法记住侧栏宽度。');
     }
@@ -409,7 +407,7 @@ export function resetAgentPanels() {
   endPending($('#browserFrameShell'));
   setBrowserStatus('就绪');
   updateBrowserControls();
-  readPanelSizes();
+  readPanelSize(panelSizes.right);
   syncSidebar();
 }
 
@@ -604,7 +602,7 @@ function setSidebarOpen(open) {
   } else {
     root.classList.toggle('sidebar-collapsed', !open);
     try {
-      agentStorage.setItem('easy-baton-sidebar-collapsed', String(!open));
+      localStorage.setItem('easy-baton-sidebar-collapsed', String(!open));
     } catch {
       toast('浏览器无法记住左侧栏的开合状态。');
     }

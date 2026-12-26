@@ -766,7 +766,8 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
 .mobile-device .sidebar{position:fixed;z-index:30;inset:46px auto 0 0;width:min(var(--left-panel-size,275px),85vw);visibility:hidden;transform:translateX(-100%)}
 .mobile-device .mobile-sidebar-open .sidebar{visibility:visible;transform:translateX(0)}
 .sidebar>div{transition:opacity var(--sidebar-motion-duration) var(--sidebar-motion-easing)}
-.sidebar-top{position:relative;gap:8px;padding:8px 8px 0}
+.sidebar-top{--new-task-size:36px;position:relative;flex:none;flex-direction:row;gap:6px;padding:8px 8px 0}
+.mobile-device .sidebar-top{--new-task-size:44px}
 .sidebar-product{display:flex;align-items:center;min-width:0;overflow:hidden;gap:8px;padding-left:6px;color:var(--app-text)}
 .mobile-device .sidebar-product,.sidebar-collapsed .window-brand .sidebar-product{display:none}
 .sidebar > .sidebar-product{flex:none;height:40px;padding:0 16px}
@@ -810,50 +811,46 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
 ::highlight(thread-hit){background-color:color-mix(in srgb,#eba72b 50%,transparent)}
 .sidebar-row{height:30px;min-height:30px;border-radius:10px;color:var(--app-text-secondary);font-size:14px}
 .sidebar-row:hover,.sidebar-row:focus-within{background:var(--app-hover);color:var(--app-text)}
-.new-task{font-size:14px;font-weight:500;color:var(--app-text)}
-:root:not(.mobile-device) .sidebar-top { flex:none; flex-direction:row; gap:6px }
-:root:not(.mobile-device) .new-task {
-  position:relative; justify-content:center; gap:6px; height:36px;
+.sidebar-top .new-task {
+  position:relative; justify-content:center; gap:6px; height:var(--new-task-size);
+  font-size:14px; font-weight:500; color:var(--app-text);
   border:1px solid var(--app-border-default); border-radius:10px;
   background:color-mix(in srgb,var(--app-text) 4%,transparent);
 }
-:root:not(.mobile-device) .new-task:is(:hover,:focus-visible) {
+.sidebar-top .new-task:is(:hover,:focus-visible) {
   background:color-mix(in srgb,var(--app-text) 8%,transparent);
 }
-:root:not(.mobile-device) .new-task:active { background:color-mix(in srgb,var(--app-text) 12%,transparent) }
+.sidebar-top .new-task:active { background:color-mix(in srgb,var(--app-text) 12%,transparent) }
 .new-task:focus-visible { outline:2px solid var(--app-link); outline-offset:-2px }
-:root:not(.mobile-device) #newTask { flex:1; min-width:0 }
-:root:not(.mobile-device) #newTask kbd { position:absolute; right:10px }
-:root:not(.mobile-device) #newGroup { flex:0 0 36px; width:36px; padding:0 }
-:root:not(.mobile-device) #newGroup > :not([data-icon=folderPlus]),
-.mobile-device #newGroup [data-icon=folderPlus] { display:none }
-:root:not(.mobile-device) .new-task svg { width:18px; height:18px }
-#newTask svg, [data-icon=folderPlus] svg { stroke-width:1.7 }
+#newTask { flex:1; min-width:0 }
+#newTask kbd { position:absolute; right:10px }
+.mobile-device #newTask kbd { display:none }
+#newGroup { flex:none; width:var(--new-task-size); padding:0 }
+.new-task svg, #mobileNew svg { width:18px; height:18px; stroke-width:1.7 }
 .sidebar-scroll{min-height:0;flex:1;overflow-y:auto;padding:16px 8px 8px;scrollbar-width:thin;scrollbar-color:var(--app-border-default) transparent}
 .thread-list{--thread-row-height:30px;min-height:0;overflow:visible;padding:0;scrollbar-color:var(--app-border-default) transparent}
 :root:not(.mobile-device) .thread-list { --thread-gap:1px }
-.sidebar-project-group{display:grid;grid-template-columns:minmax(0,1fr) auto auto;row-gap:1px}
+.sidebar-project-group{display:grid;grid-template-columns:minmax(0,1fr);row-gap:1px}
 .sidebar-project-group[data-project="__pinned__"]{--thread-row-height:48px}
 .sidebar-project-group+.sidebar-project-group{margin-top:1px}
 :root:not(.mobile-device) .sidebar-project-group + .sidebar-project-group { margin-top:6px }
-.workspace-action{align-self:center}
-.workspace-action:focus-visible{outline:2px solid var(--app-link);outline-offset:-2px}
+.sidebar-project-header{position:relative;display:flex;align-items:center;border-radius:10px}
+.sidebar-project-header:is(:hover,:has(:focus-visible)){background:var(--app-hover)}
+.workspace-action{flex:none}
+.sidebar-project-header button:focus-visible{outline:2px solid var(--app-link);outline-offset:-2px}
 .workspace-action[data-workspace-action=remove] svg{width:14px;height:14px}
 @media (hover:hover) and (pointer:fine) {
-  .workspace-action{transition:opacity .12s}
-  .sidebar-project-group:not(:has(> :is(.sidebar-project-row,.workspace-action):is(:hover,:focus-visible))) > .workspace-action{opacity:0}
+  /* 隐藏的按钮不占标题宽度，键盘聚焦时仍能操作。 */
+  :root:not(.mobile-device) .sidebar-project-header:not(:hover,:has(:focus-visible,.workspace-action[aria-expanded=true])) .workspace-action,
+  :root:not(.mobile-device) .thread-item:not(:hover,:focus-visible) .session-options:not(:focus-visible,[aria-expanded=true]) {
+    position:absolute; right:0; opacity:0; pointer-events:none;
+  }
 }
-.sidebar-project-row{width:100%;height:30px;display:flex;align-items:center;gap:8px;padding:0 8px;border-radius:10px;color:var(--app-text);font-size:14px;text-align:left}
-.sidebar-project-row:hover{background:var(--app-hover)}
+.sidebar-project-row{flex:1;min-width:0;height:32px;display:flex;align-items:center;gap:8px;padding:0 8px;border-radius:10px;color:var(--app-text);font-size:14px;text-align:left}
 .sidebar-project-row>.icon-slot:first-child,.sidebar-project-row>.icon-slot:first-child svg{width:16px;height:16px;min-width:16px;color:var(--app-text-secondary)}
-:root:not(.mobile-device) .sidebar-project-row { height:32px }
-:root:not(.mobile-device) .sidebar-project-row > .icon-slot:first-child { flex-basis:16px }
+.sidebar-project-row > .icon-slot:first-child { flex-basis:16px }
 .sidebar-project-row>span:nth-child(2){min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sidebar-project-chevron{width:12px!important;height:12px!important;min-width:12px!important;opacity:0;transition:transform .16s,opacity .12s}
-.sidebar-project-chevron svg{width:11px!important;height:11px!important}
-.sidebar-project-row:hover .sidebar-project-chevron,.sidebar-project-row:focus-visible .sidebar-project-chevron,.sidebar-project-row[aria-expanded=false] .sidebar-project-chevron{opacity:.65}
-.sidebar-project-row[aria-expanded=true] .sidebar-project-chevron{transform:rotate(90deg)}
-.sidebar-project-threads{grid-column:1/-1;max-height:0;overflow:hidden;opacity:0;transition:max-height .3s cubic-bezier(0,0,.2,1),opacity .15s cubic-bezier(0,0,.2,1)}
+.sidebar-project-threads{max-height:0;overflow:hidden;opacity:0;transition:max-height .3s cubic-bezier(0,0,.2,1),opacity .15s cubic-bezier(0,0,.2,1)}
 .sidebar-project-threads > * + * { margin-top:var(--thread-gap,0px) }
 .sidebar-project-threads.expanded{max-height:calc(var(--sidebar-thread-count,1) * (var(--thread-row-height) + var(--thread-gap,0px)));opacity:1}
 .sidebar-threads-toggle{height:var(--thread-row-height);font-size:13px}
@@ -861,7 +858,8 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
 .sidebar-threads-toggle .icon-slot{width:16px;min-width:16px;flex-basis:16px}
 .sidebar-threads-toggle svg{width:14px;height:14px}
 .sidebar-threads-toggle[aria-expanded=true] svg{transform:rotate(180deg)}
-.thread-item{height:var(--thread-row-height);padding:0 8px 0 32px;border-radius:10px;color:var(--app-text-secondary)}
+.thread-item{height:var(--thread-row-height);padding:0 0 0 32px;gap:0;border-radius:10px;color:var(--app-text-secondary)}
+.thread-item > :is(.thread-name,.pinned-thread-label){margin-right:8px}
 .thread-item:hover{background:var(--app-hover);color:var(--app-text)}
 .thread-item.active{background:color-mix(in srgb,var(--app-text) 10%,transparent);color:var(--app-text)}
 .thread-status{position:absolute;left:9px;display:grid;place-items:center;width:18px;height:18px}
@@ -874,11 +872,9 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
 }
 :is(.thread-status,.group-status) .thread-working-spinner{width:12px;height:12px}
 .group-status,.group-status .icon-slot,.group-status svg{width:16px;min-width:16px;height:16px}
-.session-options{display:grid;place-items:center;flex:0 0 26px;height:26px;border-radius:7px;color:var(--app-text-secondary);opacity:0}
-.thread-item:is(:hover,:focus-within) .session-options,.session-options[aria-expanded=true]{opacity:1}
+.session-options{display:grid;place-items:center;flex:0 0 28px;height:26px;border-radius:7px;color:var(--app-text-secondary)}
 .session-options:is(:hover,:focus-visible,[aria-expanded=true]){background:var(--app-hover);color:var(--app-text)}
 .session-options svg{width:17px;height:17px}
-@media (hover:none){.session-options{opacity:1}}
 .thread-name{font-size:14px;line-height:20px}
 .pinned-thread-label{min-width:0;flex:1;display:grid;grid-template-columns:minmax(0,1fr);gap:1px}
 .thread-workspace{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px;line-height:16px;color:var(--app-text-secondary)}
@@ -1336,11 +1332,11 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
   .mobile-device .sidebar-search-field input { font-size:16px }
   .mobile-device :is(.sidebar-search-close,#searchMore) { min-width:44px; min-height:44px }
   .mobile-device .thread-list { --thread-row-height:42px }
-  .mobile-device .sidebar-project-row { height:42px; font-size:14px }
+  .mobile-device .sidebar-project-row { height:44px }
   .mobile-device .workspace-action { width:44px; height:44px }
   #removedWorkspaces summary, #removedWorkspaceList button { min-height:44px }
   #removedWorkspaces summary { line-height:32px }
-  .mobile-device .session-options { opacity:1; flex-basis:44px; height:42px }
+  .mobile-device .session-options { flex-basis:44px; height:42px }
   .session-actions button:not([hidden]) { min-height:44px }
   .mobile-device .conversation { padding:16px max(14px,env(safe-area-inset-right)) 14px max(14px,env(safe-area-inset-left)) }
   .conversation .turn { scroll-margin-top:12px }
@@ -1476,7 +1472,6 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
 #teamWorkspaceMenu button { padding-block:6px; line-height:1.4 }
 #teamWorkspaceMenu button>span:nth-child(2) { flex:1; min-width:0; overflow-wrap:anywhere }
 #teamWorkspaceMenu [aria-checked=true] { font-weight:550 }
-.mobile-device .sidebar-top:has(#newGroup:not([hidden])) { gap:2px }
 .group-star, .group-star svg { width:13px; height:13px; min-width:13px; color:var(--app-text-tertiary) }
 #groupDown svg { transform:rotate(180deg) }
 #threadList .team-draggable { -webkit-touch-callout:none; user-select:none; -webkit-user-select:none; cursor:grab }
@@ -1490,7 +1485,7 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
 }
 #threadList .drop-inside { border-radius:10px; background:color-mix(in srgb,var(--app-link) 10%,transparent); outline:1px solid var(--app-link) }
 #threadList :is(.drop-before,.drop-after) { position:relative }
-#threadList :is(.drop-before,.drop-after) > .sidebar-project-row { color:var(--app-link); background:color-mix(in srgb,var(--app-link) 8%,transparent) }
+#threadList :is(.drop-before,.drop-after) .sidebar-project-row { color:var(--app-link); background:color-mix(in srgb,var(--app-link) 8%,transparent) }
 #threadList :is(.drop-before,.drop-after)::after {
   content:""; position:absolute; z-index:2; pointer-events:none; left:6px; right:4px; height:3px;
   background:var(--app-link); border-radius:3px

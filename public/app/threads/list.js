@@ -5,7 +5,7 @@ import { currentFolder, groupFor, groupKey, groupMenu, teamGroups, syncGroupCont
 import { sessionOptions } from "./versions.js";
 import { invalidateThreadSummaries, refreshThreadList, resetActiveThreadSync, setActiveTurnId } from "../connection/sync.js";
 import { brandMark } from "../ui/brand.js";
-import { icon as uiIcon } from "../ui/icons.js";
+import { icon as uiIcon, iconSvg } from "../ui/icons.js";
 import { requestWaitingState } from "../../shared/agent-messages.js";
 import { waitingStates } from "../messages/surfaces.js";
 import { sidebarThreadView } from "../ui/core.js";
@@ -533,7 +533,7 @@ function syncGroupActivity({heading, activity}) {
     slot = document.createElement('span');
     slot.className = 'icon-slot group-status';
     slot.setAttribute('aria-hidden', 'true');
-    heading.lastElementChild.before(slot);
+    heading.append(slot);
   }
   showActivity(heading, slot, kinds.has('waitingOnApproval') ? 'waitingOnApproval'
     : kinds.has('waitingOnUserInput') ? 'waitingOnUserInput' : kinds.has('working') ? 'working' : 'unread');
@@ -806,28 +806,28 @@ function renderThreads() {
     section.className = 'sidebar-project-group';
     section.dataset.project = group.key;
     if (state.config.team && group.id !== undefined) section.dataset.folder = group.id;
+    const header = document.createElement('div');
+    header.className = 'sidebar-project-header';
     const heading = document.createElement('button');
     heading.type = 'button';
     heading.className = 'sidebar-project-row';
-    heading.setAttribute('aria-expanded', String(expanded));
     heading.title = group.name || (group.key === '__tasks__' ? '任务' : shortPath(group.key));
-    const pinned = group.key === '__pinned__';
-    const icon = pinned ? 'pin' : group.key === '__tasks__' ? 'messageSquare' : 'folderOpen';
-    heading.innerHTML = `${uiIcon(icon)}<span>${escapeHtml(group.name || sidebarProjectName(group.key))}</span>${uiIcon('chevronRight', 'sidebar-project-chevron')}`;
+    const icon = document.createElement('span');
+    icon.className = 'icon-slot';
+    const label = document.createElement('span');
+    label.textContent = group.name || sidebarProjectName(group.key);
+    heading.append(icon, label);
     if (state.config.team && group.id) {
       if (group.canReorder) heading.classList.add('team-draggable');
       if (group.isDefault) {
         heading.title += ' · 本机默认';
-        heading.lastElementChild.insertAdjacentHTML('beforebegin', uiIcon('star', 'group-star'));
+        heading.insertAdjacentHTML('beforeend', uiIcon('star', 'group-star'));
       }
     }
-    section.append(heading);
-    if (folder) {
-      section.append(...workspaceActions(group, heading.title));
-    }
+    header.append(heading);
+    if (folder) header.append(...workspaceActions(group, heading.title));
     const threads = document.createElement('div');
-    threads.className = 'sidebar-project-threads'+(expanded ? ' expanded' : '');
-    threads.inert = !expanded;
+    threads.className = 'sidebar-project-threads';
     // 折叠组先保留标题和状态，第一次展开时再创建会话行。
     const view = {heading, threadsNode:threads, activity:new Map()};
     for (const thread of group.threads) {
@@ -835,19 +835,23 @@ function renderThreads() {
       const kind = activityKind(thread.id, thread.status, waiting);
       if (kind) view.activity.set(thread.id, kind);
     }
-    if (expanded) fillGroupRows(group, compact, view);
-    else syncGroupActivity(view);
+    function setExpanded(open) {
+      heading.setAttribute('aria-expanded', String(open));
+      icon.innerHTML = iconSvg(folder ? (open ? 'folderOpen' : 'folderClosed')
+        : group.key === '__pinned__' ? 'pin' : 'messageSquare');
+      if (open && !threads.childElementCount) fillGroupRows(group, compact, view);
+      syncGroupActivity(view);
+      threads.inert = !open;
+      threads.classList.toggle('expanded', open);
+    }
+    setExpanded(expanded);
     heading.onclick = () => {
       const next = heading.getAttribute('aria-expanded') !== 'true';
       sidebarProjectExpansion[group.key] = next;
       saveSidebarProjectExpansion();
-      heading.setAttribute('aria-expanded', String(next));
-      if (next && !threads.childElementCount) fillGroupRows(group, compact, view);
-      syncGroupActivity(view);
-      threads.inert = !next;
-      threads.classList.toggle('expanded', next)
+      setExpanded(next);
     };
-    section.append(threads);
+    section.append(header, threads);
     sections.append(section)
   }
   list.replaceChildren(sections);
@@ -859,7 +863,7 @@ function renderThreads() {
   const groupTarget = workspaceAction ? `[data-workspace-action="${CSS.escape(workspaceAction)}"]` :
     focused?.classList.contains('sidebar-threads-toggle') ? '.sidebar-project-threads > .sidebar-threads-toggle' : '.sidebar-project-row';
   const restore = rowId ? list.querySelector(`.thread-item[data-id="${CSS.escape(rowId)}"]${wasOptions ? ' .session-options' : ''}`) :
-  groupKey ? list.querySelector(`[data-project="${CSS.escape(groupKey)}"] > ${groupTarget}`) : null;
+  groupKey ? list.querySelector(`[data-project="${CSS.escape(groupKey)}"] ${groupTarget}`) : null;
   restore?.focus({preventScroll: true});
 }
 

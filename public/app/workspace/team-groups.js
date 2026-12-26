@@ -47,7 +47,7 @@ export function teamGroups(ordered, pins) {
 }
 
 function reveal(id) {
-  const header = document.querySelector('[data-project="' + groupKey(id) + '"] > .sidebar-project-row');
+  const header = document.querySelector('[data-project="' + groupKey(id) + '"] .sidebar-project-row');
   if (header?.getAttribute('aria-expanded') === 'false') header.click();
   header?.scrollIntoView({block:'nearest'});
 }
