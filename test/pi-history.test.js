@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { engines } from "../lib/agents/registry.js";
 import { createAgent } from "../lib/connection/agent-protocol.js";
 import { nativeSummary, resolveActiveBranch, restoreTurns } from "../lib/agents/pi/history.js";
+import { createPiStore } from "../lib/agents/pi/store.js";
 
 const jsonl = entries => entries.map(row => JSON.stringify(row)).join("\n") + "\n";
 const text = value => ({type:"text", text:value});
@@ -114,5 +115,43 @@ test("Pi 任意叶节点只保留祖先，用量与附件随原消息，断线�
       assert.deepEqual(restored.turns.map(t => t.items[0].content), summary.inputs.map(input => input.content));
       assert.deepEqual(nativeSummary(tree, summary.inputs, summary.inactiveInputs).inputs, saved);
     }
+  }
+});
+
+
+// 3b2c57d. Only files created in this test's private directory can be removed.
+test("Pi 个人和团队删除都保护占用中的会话及独立分支", t => {
+  for (const native of [true,false]) for (const changed of [true,false]) {
+    const cwd = realpathSync(mkdtempSync(join(tmpdir(),"easytell-pi-delete-")));
+    t.after(() => rmSync(cwd,{recursive:true,force:true}));
+    const root = join(cwd,"native");
+    mkdirSync(root);
+    let locked = "";
+    const store = createPiStore({dataDir:join(cwd,"web"),workspace:p => p, env:{HOME:cwd,PI_CODING_AGENT_SESSION_DIR:root},
+      isTeamThread:() => !native, busy:id => id === locked});
+    const dir = store.storage(cwd,native);
+    const create = id => {
+      const sessionFile = join(dir,id+".jsonl");
+      writeFileSync(sessionFile,jsonl([{type:"session",id,cwd},message("m",null,"user","消息")]));
+      return store.register({sessionId:id,sessionFile},cwd,native,{});
+    };
+    const parent = create("parent"), child = create("child");
+    const source = store.sessionFile(parent), copy = store.sessionFile(child);
+    const original = readFileSync(copy,"utf8");
+    locked = parent.id;
+    assert.throws(() => store.remove(parent),/任务结束/);
+    assert.ok(existsSync(source));
+    locked = "";
+    if (changed) {
+      writeFileSync(source,jsonl([{type:"session",id:"another",cwd}]));
+      assert.throws(() => store.remove(parent),/变化/);
+      assert.ok(existsSync(source));
+    } else {
+      store.remove(parent);
+      assert.equal(existsSync(source),false);
+      assert.throws(() => store.get(parent.id),/找不到/);
+    }
+    assert.equal(readFileSync(copy,"utf8"),original);
+    assert.equal(store.history(store.get(child.id)).turns.length,1);
   }
 });
