@@ -32,7 +32,7 @@ let conversationRead;
 const pendingThreadSubscriptions = new Set();
 
 async function subscribeToLoadedThread(thread) {
-  if (!thread?.id || !['idle', 'active'].includes(thread.status?.type)
+  if (!thread?.id || thread.status?.type !== 'active'
   || pendingThreadSubscriptions.has(thread.id)) return;
   pendingThreadSubscriptions.add(thread.id);
   try {
