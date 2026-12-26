@@ -35,7 +35,7 @@ env -u EASYTELL_LISTEN EASYTELL_HOST=127.0.0.2 EASYTELL_SETUP_HOST=127.0.0.2 nod
 
 按[构建步骤](../README.md#mac-客户端)生成 `shells/swift/build/EasyTell.app`。[构建脚本](../shells/swift/build.sh)会生成图标，完成本地签名并核验最终应用。客户端从所选设备加载网页。网页更新通常只需按 ⌘R，改动 `shells/swift/` 中的代码或应用图标后需要重新构建。
 
-Mac 专属适配已集中到客户端。旧版应用需要重新构建一次。[窗口控制器](../shells/swift/sources/shell-window-controller.swift)在主页面启动前关闭网页离线接管，安装[系统通知接口](../shells/swift/sources/notification-bridge.swift)。页面加载后由[窗口脚本](../shells/swift/resources/shell.js)和[样式](../shells/swift/resources/shell.css)调整顶栏、同步 CLI 版本和通知权限。调整网页的标题、侧栏、版本或通知设置时，在 Mac 上核对窗口拖动、按钮点击、切换 Agent 后的版本和系统通知。
+Mac 专属适配已集中到客户端。旧版应用需要重新构建一次。[窗口控制器](../shells/swift/sources/shell-window-controller.swift)在主页面启动前关闭网页离线接管，安装[系统通知接口](../shells/swift/sources/notification-bridge.swift)。页面加载后由[窗口脚本](../shells/swift/resources/shell.js)和[样式](../shells/swift/resources/shell.css)调整顶栏、在侧栏显示设备切换按钮并同步通知权限。调整网页的标题、侧栏或通知设置时，在 Mac 上核对窗口拖动、设备菜单、连接状态灯和系统通知。
 
 - 远程设备填写服务根地址，例如 `http://192.168.1.20:8899`。团队入口单独添加，使用管理员提供的团队端口。地址中不要带密码、路径或 `?agent=`。设备菜单切换服务器，网页右上角切换该服务器开放的 Agent。
 - 选择本机时，客户端用 `/api/health` 识别 EasyTell。某个 Agent 断开时仍能进入网页。端口被其他服务占用时，客户端会提示并停止尝试，不会关闭占用端口的程序。

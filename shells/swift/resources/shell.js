@@ -11,26 +11,6 @@
   style.textContent = css;
   document.head.append(style);
 
-  // 复用网页的品牌和版本信息。切换 Agent 时，工具菜单里的版本会先清空再更新。
-  const sidebar = document.getElementById('sidebar');
-  const product = document.querySelector('.sidebar-product');
-  const version = document.getElementById('cliVersion');
-  if (sidebar && product && document.querySelector('meta[name="webui-config"]')) {
-    sidebar.prepend(product);
-    if (version) {
-      const badge = product.querySelector('#cliVersionBadge') || document.createElement('span');
-      badge.id = 'cliVersionBadge';
-      product.append(badge);
-      function updateVersion() {
-        const value = version.textContent.trim();
-        badge.hidden = !value;
-        badge.textContent = value ? 'CLI ' + value : '';
-      }
-      updateVersion();
-      new MutationObserver(updateVersion).observe(version, {childList:true, characterData:true, subtree:true});
-    }
-  }
-
   // 权限查询可能早于或晚于网页初始化。安装时同步一次，之后跟随系统授权变化。
   const options = document.getElementById('notificationOptions');
   const hint = document.getElementById('notifySystemHint');
@@ -55,8 +35,17 @@
   button.setAttribute('aria-haspopup', 'menu');
   button.setAttribute('aria-describedby', 'statusText');
   const label = document.createElement('span');
+  let hostName;
   button.append(label);
-  actions.insertBefore(button, panel);
+  const sidebar = document.getElementById('sidebar');
+  const product = document.querySelector('.sidebar-product');
+  if (sidebar && product && document.querySelector('meta[name="webui-config"]')) {
+    sidebar.prepend(product);
+    product.append(button);
+    new ResizeObserver(fitHostLabel).observe(product);
+  } else {
+    actions.insertBefore(button, panel);
+  }
   button.addEventListener('click', event => {
     event.stopPropagation();
     const rect = button.getBoundingClientRect();
@@ -95,11 +84,19 @@
   function schedule() {
     if (!pending) pending = requestAnimationFrame(report);
   }
+  // 侧栏变窄时不截断设备名，悬停提示和读屏始终保留全名。
+  function fitHostLabel() {
+    label.textContent = hostName;
+    if (button.dataset.hostKind === 'remote' && label.scrollWidth > label.clientWidth) {
+      label.textContent = '远程设备';
+    }
+  }
   function updateHost(name, tip, kind) {
-    label.textContent = name;
+    hostName = name;
     button.dataset.hostKind = kind;
     button.title = tip;
     button.setAttribute('aria-label', '切换设备，当前为' + name);
+    fitHostLabel();
     schedule();
   }
   function inset(value) {
