@@ -2,6 +2,7 @@ import { agentStorage, tabSelection } from "./access.js";
 import { codexIcon, codexIconSvg } from "../codex-icons.js";
 import { createLatestRequestGate, createModelPreferences } from "../ui-core.js";
 import { $, escapeHtml, state, toast } from "./context.js";
+import { renderAgentUsage } from "./agent.js";
 import { rpc } from "./bridge.js";
 import { rememberedThreadId } from "./threads.js";
 
@@ -79,6 +80,7 @@ function renderModels(options) {
     });
   }
   syncModelLabel();
+  if (state.config.capabilities.cacheUsage) renderContextUsage();
   if (!$('#modelMenu').hidden) renderModelMenuMain();
 }
 
@@ -120,9 +122,9 @@ export function updateContextUsage(threadId, tokenUsage) {
     state.tokenUsage.delete(threadId);
   } else {
     const contextWindow = tokenUsage?.modelContextWindow, usedTokens = tokenUsage?.last?.totalTokens;
-    if (!Number.isFinite(contextWindow) || contextWindow <= 0 || !Number.isFinite(usedTokens) || usedTokens < 0) return;
-    const percent = Math.min(100, usedTokens / contextWindow * 100);
-    state.tokenUsage.set(threadId, {contextWindow, usedTokens, percent, input:tokenUsage.input, cacheRead:tokenUsage.cacheRead});
+    const tokens = state.config.capabilities.cacheUsage && tokenUsage?.tokens;
+    if (!tokens && (!Number.isFinite(contextWindow) || contextWindow <= 0 || !Number.isFinite(usedTokens) || usedTokens < 0)) return;
+    state.tokenUsage.set(threadId, {contextWindow, usedTokens, tokens, model:tokenUsage.model});
   }
   if (threadId === state.active?.id) renderContextUsage();
 }
@@ -131,21 +133,29 @@ function renderContextUsage() {
   const indicator = $('#contextUsage');
   const threadId = state.active?.id;
   const usage = state.tokenUsage.get(threadId);
-  const rounded = usage ? Math.round(usage.percent) : null;
-  const summary = usage
-    ? `已用 ${rounded}%，剩余 ${100 - rounded}%\n${usage.usedTokens.toLocaleString('zh-CN')} / ${usage.contextWindow.toLocaleString('zh-CN')} tokens`
-    : '暂未收到当前会话的上下文用量';
+  // 原生历史记录只有模型名和用量。模型列表可能比会话更晚返回。
+  const contextWindow = usage?.contextWindow || (usage?.model && state.models.find(m => m.model === usage.model)?.contextWindow);
+  const used = usage?.usedTokens;
+  const percent = Number.isFinite(contextWindow) && contextWindow > 0 && Number.isFinite(used)
+    ? Math.min(100, used / contextWindow * 100) : null;
+  const rounded = Math.round(percent);
+  const summary = percent != null
+    ? `已用 ${rounded}%，剩余 ${100 - rounded}%\n${used.toLocaleString('zh-CN')} / ${contextWindow.toLocaleString('zh-CN')} tokens`
+    : Number.isFinite(used) ? `已用 ${used.toLocaleString('zh-CN')} tokens，模型上限未知`
+    : usage?.tokens ? '上下文已压缩，下一次回复后更新' : '暂未收到当前会话的上下文用量';
   indicator.hidden = !threadId;
-  $('#contextUsageLabel').textContent = usage ? rounded + '%' : '—';
-  indicator.style.setProperty('--context-percent', String(usage?.percent ?? 0));
-  indicator.classList.toggle('high', usage?.percent >= 80);
+  $('#contextUsageLabel').textContent = percent != null ? rounded + '%' : '—';
+  indicator.style.setProperty('--context-percent', String(percent ?? 0));
+  indicator.classList.toggle('high', percent >= 80);
   indicator.setAttribute('aria-label', '上下文用量，' + summary);
   indicator.dataset.tooltip = '上下文用量\n' + summary;
   if ($('#usageDialog').open) {
     $('#usageThread').hidden = !threadId;
     $('#usageThreadId').textContent = threadId || '';
     $('#usageContext').textContent = summary;
+    if (state.config.capabilities.cacheUsage) renderAgentUsage($('#usageDetails'));
   }
+  if (state.config.capabilities.cacheUsage && !$('#toolsMenu').hidden) renderAgentUsage($('#sidebarUsageDetails'));
 }
 
 function menuTitle(text, back = false) {

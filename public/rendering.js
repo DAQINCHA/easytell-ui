@@ -177,7 +177,7 @@ function attributeValue(attributes, name) {
   return decodeAttribute(match?.[1] ?? match?.[2] ?? match?.[3] ?? "");
 }
 
-function renderFileReference(reference, label, cwd, threadId) {
+export function renderFileReference(reference, label, cwd, threadId) {
   const suffix = citationSuffix(reference);
   const image = isImageReference(reference.path);
   if (image) {

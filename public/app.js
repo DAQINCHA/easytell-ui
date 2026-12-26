@@ -102,6 +102,12 @@ for (const close of document.querySelectorAll('.tool-dialog [data-dismiss]')) {
 initShortcuts();
 initThreadSearch(openArchives);
 $('#showArchives').onclick = () => openArchives();
+$('#manageUploads').onclick = async () => {
+  const origin = config;
+  setMobileSidebarOpen(false);
+  const {showUploads} = await import('./js/uploads.js');
+  if (origin === config) showUploads();
+};
 initSideChat();
 initMessageRail();
 initToolsMenu();

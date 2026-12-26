@@ -77,6 +77,7 @@ function commandExitCode(item) {
 
 function commandFooter(item, data) {
   if (data.active) return{label: '', icon: ''};
+  if (item.status === 'declined') return {label:'已拒绝，未执行', icon:''};
   if (item.executionStatus === 'interrupted' || item.status === 'interrupted' || item.status === 'cancelled') return{label: '已停止', icon: ''};
   const exitCode = commandExitCode(item);
   if (data.tone === 'error') return{label: exitCode == null ? '失败' : `退出码 ${exitCode}`, icon: ''};
@@ -187,10 +188,14 @@ function activityItemId(item) {
 }
 
 function completedActivitySummary(items) {
-  let edits = 0, commands = 0;
+  let edits = 0, commands = 0, declined = 0;
   const parts = [], categories = new Set();
   for (const item of items) {
     const {category, tone} = summarizeActivity(item);
+    if (category === 'command' && item.status === 'declined') {
+      declined++;
+      continue;
+    }
     if (category === 'command') commands++;
     if (tone === 'error') continue;
     if (item.type === 'fileChange') edits += Math.max(1, item.changes?.length || 0);
@@ -199,6 +204,7 @@ function completedActivitySummary(items) {
   if (edits) parts.push(`已编辑 ${edits} 个文件`);
   if (['read', 'search', 'list'].some(category => categories.has(category))) parts.push('已查看文件');
   if (commands) parts.push(`已运行 ${commands} 条命令`);
+  if (declined) parts.push(`已拒绝 ${declined} 条命令`);
   if (categories.has('webSearch')) parts.push('已搜索网页');
   if (categories.has('image')) parts.push('已查看图片');
   if (parts.length) return parts.join('、');
@@ -220,6 +226,7 @@ function setActivitySummaryIcon(activity, item) {
 
 function commandRowSummary(item, data, expanded) {
   if (data.active) return data.label;
+  if (item.status === 'declined') return expanded ? '已拒绝命令' : '已拒绝，未执行 ' + commandText(item);
   const interrupted = item.executionStatus === 'interrupted' || item.status === 'interrupted' || item.status === 'cancelled', command = commandText(item);
   if (expanded || !command) return interrupted ? '已停止命令' : '已运行命令';
   return `${interrupted ? '已停止' : '已运行'} ${command}`

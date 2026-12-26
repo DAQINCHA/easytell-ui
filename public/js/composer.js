@@ -467,7 +467,7 @@ $('#prompt').addEventListener('paste', event => {
   queueAttachmentUploads(files);
 });
 
-function queueAttachmentUploads(files) {
+export function queueAttachmentUploads(files) {
   if (!files.length) return;
   // 手机从相册返回时可能正在同步历史。原草稿仍在就接收附件，发送继续等待同步完成。
   if (!state.active && rememberedThreadId) return toast('会话正在加载，请稍后添加附件');
@@ -625,6 +625,7 @@ export async function sendQuestionAnswer(threadId, sourceTurnId, text) {
 
 async function startTurn(turn) {
   state.readingHistory = false;
+  const previousNotice = state.lastNotice;
   const optimisticId = 'local-' + Date.now();
   upsertItem({id: optimisticId, type: 'userMessage', content: turn.input}, 'optimistic');
   try {
@@ -632,7 +633,7 @@ async function startTurn(turn) {
     if (result.handled) {
       state.items.get(optimisticId)?.remove();
       state.items.delete(optimisticId);
-      toast('指令已交给扩展处理');
+      if (state.lastNotice === previousNotice) toast('指令已交给扩展处理');
     }
     if (state.active?.id === turn.threadId && !activeTurnId() && result.turn?.status === 'inProgress') {
       setActiveTurnId(result.turn.id);
@@ -642,6 +643,20 @@ async function startTurn(turn) {
     state.items.delete(optimisticId);
     throw error;
   }
+}
+
+// A retry has its own input. Never replace or clear the user's current draft.
+export async function retryNativeTurn(piRetry, input) {
+  const reason = connectionBlockReason() || turnSettingsBlockReason();
+  if (reason) throw new Error(reason);
+  if (submitting || activeTurnId() || currentQueue()?.items.length || currentQueue()?.compacting) {
+    throw new Error('请等待当前任务和队列结束');
+  }
+  submitting = true;
+  try {
+    await rpc('turn/start', {threadId:state.active.id, input, piRetry, cwd:state.active.cwd,
+      model:state.selectedModel, effort:$('#effortSelect').value || null});
+  } finally { submitting = false }
 }
 
 export async function sendDraft({insert = false, attachments = [], replay = false} = {}) {
@@ -661,7 +676,19 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
   closePermissionMenu();
   const draft = composerDraftId;
   const cwd = currentComposerCwd() || state.config.home;
-  const command = !replay && text.match(/^\/([^\s/]+)(?:\s+([\s\S]+))?$/);
+  let command = !replay && text.match(/^\/([^\s/]+)(?:\s+([\s\S]+))?$/);
+  if (command && config.capabilities.nativeCommands) {
+    // A registered Pi command can share its name with a web shortcut.
+    const before = field.value;
+    submitting = true;
+    try {
+      const commands = await workspaceSkills(cwd);
+      if (commands.some(item => item.name === command[1])) command = null;
+    } catch (error) {
+      return toast(error.message);
+    } finally { submitting = false }
+    if (draft !== composerDraftId || origin !== state.active?.id || field.value !== before) return;
+  }
   if (command) {
     const id = command[1].toLowerCase();
     if (id === 'side' && config.capabilities.sideChat) return runSideCommand(command[2]);

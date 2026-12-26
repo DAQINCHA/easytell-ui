@@ -4,6 +4,7 @@ import { patchAssistantMarkdown } from "../rendering.js";
 import { applyTerminalInteraction, ensureActivity, updateActivitySummary } from "./activity.js";
 import { $, escapeHtml, scrollBottom, state, toast } from "./context.js";
 import { pendingApprovals, respondToAgent } from "./bridge.js";
+import { closeComposerAutocomplete, submitting } from "./composer.js";
 import { resumeFollowingBeforeUpdate, subscribeToLoadedThread } from "./history.js";
 import { updateContextUsage } from "./models.js";
 import { clearPendingBanner, notifyPending, notifyTaskCompleted } from "./notifications.js";
@@ -12,7 +13,7 @@ import { syncCompactHint } from "./queue.js";
 import { clearPendingQuestions, questionForm, receiveQuestionItem, restoreQuestions, savePlanAnswer, showQuestionReplies } from "./questions.js";
 import { diffForTurn, recordTurnReview } from "./review.js";
 import { invalidateArchiveCount, loadAccount, scheduleAccountUsageRefresh } from "./settings.js";
-import { activeTurnId, refreshThreadsSoon, scheduleActiveThreadSync, setActiveTurnId } from "./sync.js";
+import { activeTurnId, recoverActiveThread, refreshThreadsSoon, resizePrompt, scheduleActiveThreadSync, setActiveTurnId } from "./sync.js";
 import {
   addStartedThread,
   refreshSidebarActivity,
@@ -23,7 +24,39 @@ import {
 } from "./threads.js";
 import { imageCwd, syncWorkedForDivider, turnDurationMs, upsertItem } from "./timeline.js";
 
+let editorRequest = 0;
+function fillExtensionDraft({threadId, text}) {
+  if (!threadId || threadId !== state.active?.id || typeof text !== 'string') return;
+  const source = state.events, request = ++editorRequest;
+  function fill() {
+    if (source !== state.events || threadId !== state.active?.id || request !== editorRequest) return;
+    // 扩展可能先于命令发送回执到达。等原命令从输入框清掉，并保护已开始的新草稿。
+    if (submitting) return setTimeout(fill, 80);
+    const field = $('#prompt');
+    if (field.value || state.composerMentions.length) return toast('输入框已有草稿，未覆盖为扩展提供的内容');
+    closeComposerAutocomplete();
+    field.value = text;
+    resizePrompt();
+  }
+  fill();
+}
+
 function onNotification(method, p) {
+  if (method === 'agent/editorText') return fillExtensionDraft(p);
+  if (method === 'agent/notice') {
+    if (!p.threadId || p.threadId === state.active?.id) {
+      state.lastNotice = p;
+      toast(p.text, 4500);
+    }
+    return;
+  }
+  if (method === 'thread/branch/changed') {
+    if (state.active && p.threadId === state.active.id) {
+      state.active.branchChanged = true;
+      recoverActiveThread();
+    }
+    return refreshThreadsSoon({historyChanged:true});
+  }
   if ((method === 'turn/started' || method === 'turn/completed') && p.threadId === state.active?.id) {
     state.turnRevision++;
   }
@@ -48,10 +81,10 @@ function onNotification(method, p) {
     }
     if (method.startsWith('item/') || method.startsWith('turn/')) return;
   }
-  if (method === "agent/notice") return toast(p.text);
   resumeFollowingBeforeUpdate();
   if (method === 'thread/compacted') {
-    updateContextUsage(p.threadId, null);
+    const tokens = state.tokenUsage.get(p.threadId)?.tokens;
+    updateContextUsage(p.threadId, tokens ? {tokens, last:null} : null);
     if (p.threadId === state.active?.id) {
       toast('上下文压缩完成');
       scheduleActiveThreadSync(0);
@@ -126,7 +159,6 @@ function onNotification(method, p) {
   }
   else if (method === 'thread/tokenUsage/updated') {
     if (p.tokenUsage) updateContextUsage(p.threadId || state.active?.id, p.tokenUsage);
-    if (state.config.capabilities.cacheUsage) scheduleAccountUsageRefresh();
   }
   else if (method === 'thread/status/changed') {
     if (p.threadId === state.active?.id) {

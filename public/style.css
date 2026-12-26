@@ -1315,6 +1315,16 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
 #templateList .tool-row>button:first-child, #skillList button { color:var(--app-text) }
 #sessionVersions button, #skillList button { display:block; width:100% }
 #sessionVersions button:disabled { background:var(--app-hover); color:var(--app-text) }
+#nativeBranches button {
+  display:grid; gap:4px; width:100%; padding:10px 12px; text-align:left; overflow-wrap:anywhere;
+}
+#nativeBranches strong { font-weight:500 }
+#nativeBranches span { font-size:13px; color:var(--app-text-secondary) }
+#nativeBranches button:disabled { color:var(--app-text); background:var(--app-hover) }
+#uploadList > div { display:flex; align-items:center; gap:8px; border-top:1px solid var(--app-border-default) }
+#uploadList a { flex:1; min-width:0; overflow-wrap:anywhere; color:var(--app-link); padding:9px 0; font-size:14px }
+#uploadList small { display:block; margin-top:4px; color:var(--app-text-secondary) }
+#uploadList button { flex:none; min-height:44px }
 #skillList { max-height:min(60dvh,560px); overflow:auto }
 #skillList small { display:block; color:var(--app-text-secondary) }
 #archiveDialog { width:min(660px,calc(100vw - 28px)) }

@@ -5,7 +5,7 @@ import { showReplyImages, syncGeneratedImages } from "./reply-media.js";
 import { readUserInput, showMessageAttachments, userInputSummary } from "./attachments.js";
 import { codexIcon } from "../codex-icons.js";
 import { summarizeActivity } from "../codex-surfaces.js";
-import { agentMessageText, questionReplies, renderAssistantMarkdown, renderFileMarkdown, renderItemImages } from "../rendering.js";
+import { agentMessageText, questionReplies, renderAssistantMarkdown, renderFileMarkdown, renderFileReference, renderItemImages } from "../rendering.js";
 import { showPlanAnswers, showQuestionRecord, showQuestionReplies } from "./questions.js";
 import {
   activityItemId,
@@ -106,6 +106,25 @@ function renderTurn(turn, root = $('#conversation'), preserveItems = null, previ
   const stream = state.turns.get(turn.id)?.querySelector('.turn-event-stream');
   const events = stream ? new Set() : null;
   const changed = new Set();
+  // Codex may use different IDs for a provisional shell call and the
+  // definitive execution record. A denied command must not remain twice.
+  if (stream && !preserveItems && turn.status !== 'inProgress' && turn.items?.some(item => item.type === 'commandExecution')) {
+    const finalIds = new Set(turn.items.map(activityItemId));
+    const items = state.activityItems.get(turn.id);
+    for (const row of stream.querySelectorAll('.activity-item[data-item-id]')) {
+      const id = row.dataset.itemId;
+      if (items?.get(id)?.type !== 'commandExecution' || finalIds.has(id)) continue;
+      const group = row.closest('[data-agent-activity-group]');
+      items.delete(id);
+      if (row.nextElementSibling?.classList.contains('activity-output')) row.nextElementSibling.remove();
+      row.remove();
+      if (group?.querySelector('.activity-item')) changed.add(group);
+      else if (group) {
+        if (state.activities.get(turn.id) === group) state.activities.delete(turn.id);
+        group.remove();
+      }
+    }
+  }
   let hasFileChanges = false;
   for (const [index, item] of (turn.items || []).entries()) {
     if (preserveItems?.has(item.id)) continue;
@@ -220,6 +239,29 @@ function placeAgentMessage(el, item, timeline) {
 
 function imageCwd(item = {}) {
   return item.cwd || state.active?.cwd || state.config.defaultCwd || '.'
+}
+
+// Pi 只报告工具实际写过的路径。复用本地文件预览，不将其当成可撤销的补丁。
+const changedFiles = new WeakMap();
+function addWrittenFile(turn, item) {
+  const cwd = imageCwd(item);
+  const path = item.filePath;
+  const relative = path.startsWith(cwd + '/') ? path.slice(cwd.length + 1) : path.replace(/^\.\//, '');
+  let files = changedFiles.get(turn);
+  if (!files) {
+    const details = document.createElement('details');
+    details.className = 'message-text';
+    details.innerHTML = '<summary><small></small></summary><ul></ul>';
+    turn.append(details);
+    files = {paths:new Set(), label:details.querySelector('small'), list:details.querySelector('ul')};
+    changedFiles.set(turn, files);
+  }
+  if (files.paths.has(relative)) return;
+  files.paths.add(relative);
+  files.label.textContent = `本轮已更改 ${files.paths.size} 个文件`;
+  const row = document.createElement('li');
+  row.innerHTML = renderFileReference({path}, escapeHtml(relative), cwd, state.active?.id);
+  files.list.append(row);
 }
 
 function sideTaskStatus(item, threadId) {
@@ -371,7 +413,7 @@ function upsertItem(item, turnId, root = $('#conversation'), changed = null, ste
     const message = el.querySelector('.user-message');
     message.textContent = user.text;
     showMessageAttachments(message, user);
-    if (turnId && turnId !== 'optimistic' && el.parentElement === root) historyActions(el, turnId, user);
+    if (turnId && turnId !== 'optimistic' && el.parentElement === root) historyActions(el, turnId, user, item.id);
   }
   if (item.type === 'agentMessage') {
     const timeline = ensureTurnTimeline(turnId, root), body = el.querySelector('.message-text'), text = agentMessageText(item, body.dataset.raw ?? ''), cwd = imageCwd(item);
@@ -405,6 +447,8 @@ function upsertItem(item, turnId, root = $('#conversation'), changed = null, ste
     }
     if (live) syncTurnReviewFromItems(turnId);
   }
+  if (item.type === 'dynamicToolCall' && item.status === 'completed' && item.filePath &&
+      state.config.capabilities.nativeCommands) addWrittenFile(state.turns.get(turnId), item);
   if (item.type === 'collabAgentToolCall' || item.type === 'subAgentActivity') updateSideTasks(item)
   if (live) scrollBottom();
   return row || el;

@@ -292,7 +292,7 @@ export function summarizeActivity(item) {
       tone: active ? "active" : "success",
     };
     return {
-      label: active ? "正在运行命令" : failed ? "命令运行失败" : "已运行命令",
+      label: active ? "正在运行命令" : status === "declined" ? "已拒绝命令" : failed ? "命令运行失败" : "已运行命令",
       detail: command || "",
       category: "command",
       active,

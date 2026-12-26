@@ -123,6 +123,9 @@ __STARTUP__
             <span class="icon-slot" data-icon="list"></span>任务模板
             <span class="tool-value" id="templateCount">—</span>
           </button>
+          <button type="button" class="tool-row" id="manageUploads" aria-haspopup="dialog" aria-controls="uploadDialog" hidden>
+            <span class="icon-slot" data-icon="folderOpen"></span>上传文件
+          </button>
           <button type="button" class="tool-row" id="manageTeam" aria-haspopup="dialog" aria-controls="teamDialog" hidden>
             <span class="icon-slot" data-icon="globe"></span>团队管理
           </button>
@@ -349,6 +352,11 @@ __STARTUP__
   <header><strong id="skillTitle">技能</strong><button type="button" data-dismiss>关闭</button></header>
   <section id="skillList"></section>
 </dialog>
+<dialog class="tool-dialog" id="uploadDialog" aria-labelledby="uploadTitle">
+  <header><strong id="uploadTitle">Pi 上传文件</strong><button type="button" data-dismiss>关闭</button></header>
+  <p id="uploadStatus" role="status"></p>
+  <div id="uploadList"></div>
+</dialog>
 <dialog class="tool-dialog" id="taskDialog" aria-labelledby="taskTitle">
   <header><strong id="taskTitle">任务模板</strong><button type="button" data-dismiss>关闭</button></header>
   <div class="tool-row"><h3>模板与快捷命令</h3><button id="addTemplate">新建</button></div>
@@ -416,6 +424,8 @@ __STARTUP__
     <button type="button" id="renameSession"><span class="icon-slot" data-icon="pencil"></span>修改会话名</button>
     <button type="button" id="moveSession" hidden><span class="icon-slot" data-icon="folderOpen"></span>移至文件夹</button>
     <button type="button" id="showVersions" hidden><span class="icon-slot" data-icon="gitBranch"></span>历史版本和分支</button>
+    <button type="button" id="exportMarkdown"><span class="icon-slot" data-icon="file"></span>导出 Markdown</button>
+    <button type="button" id="exportHtml"><span class="icon-slot" data-icon="globe"></span>导出离线网页</button>
     <button type="button" id="archiveSession"><span class="icon-slot" data-icon="archive"></span>归档</button>
     <hr>
     <button type="button" id="deleteSession" data-capability="deleteThread" class="destructive"><span class="icon-slot" data-icon="trash"></span>删除</button>
@@ -431,6 +441,7 @@ __STARTUP__
 </dialog>
 <dialog class="tool-dialog" id="sessionHistoryDialog" aria-label="历史版本和分支">
   <header><strong>历史版本和分支</strong><button type="button" data-dismiss>关闭</button></header>
+  <div id="nativeBranches" hidden></div>
   <div id="sessionVersions"></div>
 </dialog>
 <dialog class="tool-dialog" id="archiveDialog" aria-labelledby="archiveTitle">
@@ -448,6 +459,7 @@ __STARTUP__
   <textarea id="editedMessage" rows="6" aria-label="编辑历史消息"></textarea>
   <p id="versionHint"></p>
   <div class="tool-row">
+    <button data-fork="before" hidden>在提问前分支</button>
     <button data-fork="branch">在回复后分支</button>
     <button data-fork="retry">重新生成</button>
     <button data-fork="edit" class="primary">编辑并发送</button>

@@ -128,7 +128,7 @@ export function restoreRecentTurns({turns, nextCursor}) {
   const overlap = turns[index];
   const root = $('#conversation');
   const follow = nearConversationBottom(root);
-  if (overlap && !(last.nativeEntryId && overlap.nativeEntryId && last.nativeEntryId !== overlap.nativeEntryId)) {
+  if (!thread.branchChanged && overlap && !(last.nativeEntryId && overlap.nativeEntryId && last.nativeEntryId !== overlap.nativeEntryId)) {
     for (const turn of turns.slice(index)) syncTurnSnapshot(turn);
   } else if (turns.length || last) {
     clearConversationRuntime({keepPanel:true});
@@ -143,6 +143,7 @@ export function restoreRecentTurns({turns, nextCursor}) {
     for (const request of pendingApprovals.values()) onServerRequest(request);
     if (follow) scrollOpenedThreadToBottom();
   }
+  delete thread.branchChanged;
   const latest = turns.at(-1);
   setActiveTurnId(latest?.status === 'inProgress' ? latest.id : '');
 }

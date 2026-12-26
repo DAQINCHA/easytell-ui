@@ -93,7 +93,7 @@ window.addEventListener('offline', () => {
 // Let a pending edit finish before switching, especially a queue withdrawal
 // whose reply is the only remaining copy of the original draft.
 export let pendingEdits = 0;
-const edits = new Set(['host/queue', 'host/library', 'host/thread/fork', 'thread/archive',
+const edits = new Set(['host/queue', 'host/library', 'host/thread/fork', 'host/thread/navigate', 'thread/archive',
   'thread/unarchive', 'thread/delete', 'thread/name/set', 'account/logout', 'turn/interrupt']);
 async function rpc(method, params = {}, signal) {
   const editing = edits.has(method);
