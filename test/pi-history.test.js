@@ -1,12 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { engines } from "../lib/agents/registry.js";
 import { createAgent } from "../lib/connection/agent-protocol.js";
 import { nativeSummary, resolveActiveBranch, restoreTurns } from "../lib/agents/pi/history.js";
 import { createPiStore } from "../lib/agents/pi/store.js";
+import { navigate, navigationExtension, readTree } from "../lib/agents/pi/tree.js";
+import { inspectUploads } from "../lib/agents/pi/upload-management.js";
 
 const jsonl = entries => entries.map(row => JSON.stringify(row)).join("\n") + "\n";
 const text = value => ({type:"text", text:value});
@@ -118,6 +120,83 @@ test("Pi 任意叶节点只保留祖先，用量与附件随原消息，断线�
   }
 });
 
+
+// 560aaab / 89f9b12. CLI and browser can advance the same native session.
+test("Pi 只跳到同一版本的另一分支，重试须回到原问题之前，并保留旧附件", async t => {
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(),"easytell-tree-")));
+  t.after(() => rmSync(cwd,{recursive:true,force:true}));
+  const file = join(cwd,"p.jsonl");
+  const tree = [message("q", null,"user","问题"),message("a","q","assistant","答复"),
+    message("x","a","user","分支甲"),message("y","x","assistant","答复甲"),
+    message("u","a","user","分支乙"),message("v","u","assistant","答复乙")];
+  const raw = jsonl([{type:"session",id:"p",cwd},...tree]);
+  for (const retry of [false,true]) for (const phase of ["original","before","between","unconfirmed"]) {
+    writeFileSync(file,raw);
+    const meta = {id:"p",cwd,...nativeSummary(tree,[{entryId:"u",content:[text("附件")]}])};
+    const before = structuredClone(meta), {branches,revision} = readTree(file,meta);
+    assert.deepEqual(branches.map(b => [b.id,b.current,b.count]),[["y",false,2],["v",true,2]]);
+    const selection = {revision,target:retry?"u":"y"};
+    const advance = () => appendFileSync(file,jsonl([message("more","v","user","新问题")]));
+    let prompts = 0;
+    const proc = {async call(method,params) {
+      if (method==="get_commands") {
+        if (phase==="between") advance();
+        return {commands:[{source:"extension",sourceInfo:{path:navigationExtension},name:"baton-navigate"}]};
+      }
+      if (method==="get_tree") return {leafId:phase==="original"?"a":"v"};
+      assert.equal(method,"prompt");
+      assert.deepEqual(JSON.parse(params.message.split(" ")[1]),{target:selection.target,leaf:"v",retry});
+      prompts++;
+      if (!retry && phase==="original") appendFileSync(file,jsonl([
+        {type:"custom",customType:"easy-baton-branch",id:"marker",parentId:"y"}
+      ]));
+      return {disposition:"handled"};
+    }};
+    if (phase==="before") advance();
+    const result = navigate({proc,meta},file,selection,retry);
+    if (phase==="original") {
+      await result;
+      assert.deepEqual(meta.inputs.map(x=>x.entryId),retry ? ["q"] : ["q","x"]);
+      assert.deepEqual(meta.inactiveInputs,[before.inputs[1]]);
+    } else {
+      await assert.rejects(result,/已更新|无法确认|未保存/);
+      assert.deepEqual(meta,before);
+    }
+    assert.equal(prompts,Number(phase==="original" || phase==="unconfirmed"));
+  }
+});
+
+test("Pi 检查附件时保护其他分支、转义路径和新文件，记录损坏或正忙就停止清理", async t => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(),"easytell-uploads-")));
+  t.after(() => rmSync(root,{recursive:true,force:true}));
+  const uploadsDir = join(root,"uploads"), history = join(root,"p.jsonl");
+  const files = Array.from({length:6},(_,i) => {
+    const dir = join(uploadsDir,"attachment-AAA00"+i);
+    mkdirSync(dir,{recursive:true});
+    const path = join(dir,"样本 文件.txt");
+    writeFileSync(path,"正文");
+    if (i!==5) utimesSync(path,1,1);
+    return path;
+  });
+  writeFileSync(history,jsonl([message("u",null,"user","C:\\旧目录\\attachment-aaa000\\文件"),
+    message("v","u","user","attachment%2DAAA001/图"),
+    message("w","u","user","attachment-AAA002/图"),
+    {type:"custom",id:"marker",parentId:"u"}]).replace("AAA002","AAA00\\u0032"));
+  const check = (remove = [],busy = false) => inspectUploads({uploadsDir,sessionRoots:[root],
+    protectedPaths:[files[3]],remove,busy:() => busy});
+  const {items,aborted} = await check();
+  assert.equal(aborted,"");
+  assert.deepEqual(items.filter(item => item.unused).map(item => item.path),[files[4]]);
+  assert.equal((await check([files[4]],true)).aborted,"busy");
+  for (const index of [0,1,2,3,5]) {
+    assert.equal((await check([files[4],files[index]])).aborted,"invalid_selection");
+  }
+  appendFileSync(history,'{"partial":');
+  const failed = await check([files[4]]);
+  assert.equal(failed.aborted,"scan_failed");
+  assert.ok(failed.items.every(item => !item.unused));
+  assert.ok(files.every(path => existsSync(path)));
+});
 
 // 3b2c57d. Only files created in this test's private directory can be removed.
 test("Pi 个人和团队删除都保护占用中的会话及独立分支", t => {
