@@ -1,10 +1,10 @@
+import { features } from "./features.js";
 import { agentStorage } from "./access.js";
-import { codexIcon } from "../codex-icons.js";
-import { parseUnifiedDiff, summarizeActivity, unifiedDiffFromFileChanges } from "../codex-surfaces.js";
+import { icon as uiIcon } from "../icons.js";
+import { summarizeActivity } from "../surfaces.js";
 import { renderAssistantMarkdown, renderItemImages } from "../rendering.js";
 import { revealScene } from "../ui-motion.js";
 import { escapeHtml, icons, state } from "./context.js";
-import { reviewLineHtml } from "./review.js";
 import { shortPath } from "./threads.js";
 import { ensureTurnTimeline, imageCwd, syncWorkedForDivider, upsertItem } from "./timeline.js";
 
@@ -97,29 +97,6 @@ function renderCommandShell(out, item, data) {
   out.querySelector('.command-shell-footer').innerHTML = `${footer.icon}<span>${footer.label}</span>`
 }
 
-function inlineFileChangeDiff(change) {
-  const raw = unifiedDiffFromFileChanges([change]), review = parseUnifiedDiff(raw);
-  if (!review.hasChanges) {
-    const diff = change.diff || change.unified_diff || '';
-    return diff ? `<pre>${escapeHtml(diff)}</pre>`: ''
-  }
-  return `<div class="file-change-inline-diff">${review.files.flatMap(file => file.hunks.map(hunk => `<div class="file-change-inline-hunk"><div class="review-hunk-head">${escapeHtml(hunk.header)}</div><div class="review-lines">${hunk.lines.map(reviewLineHtml).join('')}</div></div>`)).join('')}</div>`
-}
-
-function renderFileChangeOutput(out, item, data) {
-  out.dataset.outputKind = 'file-change';
-  out.className = 'activity-output file-change-output';
-  const changes = item.changes || [], legacy = activityOutput(item);
-  if (!changes.length) {
-    out.innerHTML = `<div class="file-change-progress ${data.active ? 'loading-shimmer' : ''}">${escapeHtml(legacy || (data.active ? '正在等待补丁详情…' : '无补丁详情'))}</div>`;
-    return
-  }
-  out.innerHTML = changes.map(change => {
-    const path = change.path || change.filePath || '已更改的文件', kind = typeof change.kind === 'string' ? change.kind : change.kind?.type || 'update';
-    return `<section class="file-change-output-item"><div class="file-change-output-head">${codexIcon('fileDiff')}<span>${escapeHtml(shortPath(path))}</span><small>${escapeHtml(({add:'新增', delete:'删除', update:'修改', move:'移动'})[kind] || kind)}</small></div>${inlineFileChangeDiff(change)}</section>`
-  }).join('')
-}
-
 function isExplorationActivity(item, data = summarizeActivity(item)) {
   return item.type === 'commandExecution' && ['read', 'search', 'list'].includes(data.category)
 }
@@ -136,7 +113,7 @@ function renderActivityOutput(out, item, data) {
     return
   }
   if (item.type === 'fileChange') {
-    renderFileChangeOutput(out, item, data);
+    features.review?.renderFileChangeOutput(out, item, data, activityOutput(item));
     return
   }
   if (item.type === 'reasoning') {
@@ -220,7 +197,7 @@ function setActivitySummaryIcon(activity, item) {
   const holder = activity.querySelector('.activity-summary-icon'), icon = item && activityIconName(item);
   if (holder) {
     holder.hidden = !icon;
-    holder.innerHTML = icon ? codexIcon(icon) : ''
+    holder.innerHTML = icon ? uiIcon(icon) : ''
   }
 }
 
@@ -283,7 +260,7 @@ function addActivity(item, activity, id = activityItemId(item)) {
     row.innerHTML = `<div class="activity-copy"><div class="activity-name ${data.active ? 'loading-shimmer' : ''}">${escapeHtml(data.label)}</div></div><span class="activity-reasoning-chevron">${icons.chevron}</span>`
   } else {
     const detail = shortPath(data.detail || '');
-    row.innerHTML = `<span class="activity-motion" aria-hidden="true">${codexIcon(activityIconName(item, data))}</span><div class="activity-copy"><div class="activity-name ${data.active ? 'loading-shimmer' : ''}"><span class="activity-label">${escapeHtml(data.label)}</span>${detail ? ` <span class="activity-detail">${escapeHtml(detail)}</span>`: ''}</div></div><span class="activity-result">${fileChange ? icons.chevron : ''}</span>`
+    row.innerHTML = `<span class="activity-motion" aria-hidden="true">${uiIcon(activityIconName(item, data))}</span><div class="activity-copy"><div class="activity-name ${data.active ? 'loading-shimmer' : ''}"><span class="activity-label">${escapeHtml(data.label)}</span>${detail ? ` <span class="activity-detail">${escapeHtml(detail)}</span>`: ''}</div></div><span class="activity-result">${fileChange ? icons.chevron : ''}</span>`
   }
   const reasoningOutput = reasoning && !!activityOutput(item), expandable = imageView || command || fileChange || (reasoning && !data.active && reasoningOutput) || (!reasoning && !isExplorationActivity(item, data) && !!activityOutput(item));
   if (reasoning && data.active && reasoningOutput) {

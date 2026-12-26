@@ -1,4 +1,4 @@
-import { codexIcon } from '../codex-icons.js';
+import { icon as uiIcon } from '../icons.js';
 import { teamGroupReorder } from '../ui-core.js';
 import { agentKey, config, workspaceKey } from './access.js';
 import { refreshAgentActivity } from './agent-activity.js';
@@ -106,8 +106,8 @@ function choices(list, current, select, items = [...groups(), ungrouped]) {
     button.value = id;
     button.setAttribute('role', 'menuitemradio');
     button.setAttribute('aria-checked', String(current === id));
-    button.innerHTML = codexIcon(id ? 'folderOpen' : 'messageSquare') + '<span></span>' +
-      (current === id ? codexIcon('check') : '');
+    button.innerHTML = uiIcon(id ? 'folderOpen' : 'messageSquare') + '<span></span>' +
+      (current === id ? uiIcon('check') : '');
     button.querySelector('span:not(.icon-slot)').textContent = name;
     button.onclick = () => select(id);
     list.append(button);
@@ -202,7 +202,7 @@ export function initTeamGroups(onVisitWorkspace) {
   $('#newGroup').onclick = () => createGroup();
   $('#workspaceMenu').setAttribute('aria-label', '对话文件夹');
   $('#workspaceOptions').setAttribute('aria-label', '已有文件夹');
-  $('#chooseNewWorkspace').innerHTML = codexIcon('plus') + '新建文件夹';
+  $('#chooseNewWorkspace').innerHTML = uiIcon('plus') + '新建文件夹';
   $('#chooseNewWorkspace').setAttribute('aria-controls', 'labelDialog');
   const button = $('#teamWorkspace'), menu = $('#teamWorkspaceMenu');
   const close = () => setTeamWorkspaceMenuOpen(false);

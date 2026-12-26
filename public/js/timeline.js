@@ -3,11 +3,11 @@ import { createUserMessage } from "./user-message.js";
 import { showReplyVideos } from "./videos.js";
 import { showReplyImages, syncGeneratedImages } from "./reply-media.js";
 import { readUserInput, showMessageAttachments, userInputSummary } from "./attachments.js";
-import { codexIcon } from "../codex-icons.js";
+import { features } from "./features.js";
 import { uiError } from "../i18n.js";
-import { summarizeActivity } from "../codex-surfaces.js";
-import { agentMessageText, questionReplies, renderAssistantMarkdown, renderFileMarkdown, renderFileReference, renderItemImages } from "../rendering.js";
-import { showPlanAnswers, showQuestionRecord, showQuestionReplies } from "./questions.js";
+import { summarizeActivity } from "../surfaces.js";
+import { agentMessageText, questionReplies, renderAssistantMarkdown, renderFileMarkdown, renderItemImages } from "../rendering.js";
+import { showQuestionRecord, showQuestionReplies } from "./questions.js";
 import {
   activityItemId,
   activityOutput,
@@ -17,9 +17,7 @@ import {
   joinActivityText,
   updateActivitySummary
 } from "./activity.js";
-import { $, escapeHtml, scrollBottom, state } from "./context.js";
-import { openThread } from "./history.js";
-import { syncTurnReviewFromItems } from "./review.js";
+import { $, scrollBottom, state } from "./context.js";
 
 function ensureTurnTimeline(turnId, root = $('#conversation')) {
   let turn = state.turns.get(turnId);
@@ -151,10 +149,10 @@ function renderTurn(turn, root = $('#conversation'), preserveItems = null, previ
     const el = upsertItem(item, turn.id, root, changed, steering);
     if (el) events?.add(el);
   }
-  if (hasFileChanges && state.config.capabilities.review) syncTurnReviewFromItems(turn.id);
+  if (hasFileChanges) features.review?.syncTurnReviewFromItems(turn.id);
   syncTurnError(turn, root);
   showQuestionReplies(turn.items || [], previousTurn?.items);
-  if (state.config.capabilities.plan) showPlanAnswers(turn.id);
+  features.plan?.showPlanAnswers(turn.id);
   if (stream && !preserveItems) reconcileTurnStream(turn.id, stream, events, changed);
   // 一整轮排好顺序后再统计每组，避免每插入一条命令就重算整组。
   for (const group of changed) updateActivitySummary(group);
@@ -266,96 +264,8 @@ function imageCwd(item = {}) {
   return item.cwd || state.active?.cwd || state.config.defaultCwd || '.'
 }
 
-// Pi 只报告工具实际写过的路径。复用本地文件预览，不将其当成可撤销的补丁。
-const changedFiles = new WeakMap();
-function addWrittenFile(turn, item) {
-  const cwd = imageCwd(item);
-  const path = item.filePath;
-  const relative = path.startsWith(cwd + '/') ? path.slice(cwd.length + 1) : path.replace(/^\.\//, '');
-  let files = changedFiles.get(turn);
-  if (!files) {
-    const details = document.createElement('details');
-    details.className = 'message-text';
-    details.innerHTML = '<summary><small></small></summary><ul></ul>';
-    turn.append(details);
-    files = {paths:new Set(), label:details.querySelector('small'), list:details.querySelector('ul')};
-    changedFiles.set(turn, files);
-  }
-  if (files.paths.has(relative)) return;
-  files.paths.add(relative);
-  files.label.textContent = `本轮已更改 ${files.paths.size} 个文件`;
-  const row = document.createElement('li');
-  row.innerHTML = renderFileReference({path}, escapeHtml(relative), cwd, state.active?.id);
-  files.list.append(row);
-}
-
-function sideTaskStatus(item, threadId) {
-  const agent = item.agentsStates?.[threadId];
-  if (agent?.status) return agent.status;
-  if (item.type === 'subAgentActivity') return item.kind === 'interrupted' ? 'interrupted' : 'running';
-  return item.status === 'failed' ? 'errored' : item.status === 'completed' ? 'completed' : 'running'
-}
-
-function updateSideTasks(item) {
-  if (item.type === 'collabAgentToolCall') {
-    for (const threadId of item.receiverThreadIds || []) {
-      const previous = state.sideTasks.get(threadId) || {};
-      state.sideTasks.set(threadId, {
-        ...previous,
-        threadId,
-        prompt: item.prompt || previous.prompt || '',
-        model: item.model || previous.model || '',
-        reasoningEffort: item.reasoningEffort || previous.reasoningEffort || '',
-        status: sideTaskStatus(item, threadId),
-        message: item.agentsStates?.[threadId]?.message || previous.message || ''
-      })
-    }
-  } else if (item.type === 'subAgentActivity') {
-    const previous = state.sideTasks.get(item.agentThreadId) || {};
-    state.sideTasks.set(item.agentThreadId, {
-      ...previous,
-      threadId: item.agentThreadId,
-      agentPath: item.agentPath || previous.agentPath || '',
-      status: sideTaskStatus(item, item.agentThreadId)
-    })
-  }
-  renderSideTasks()
-}
-
 function renderSideTasks() {
-  const list = $('#sideTaskList');
-  if (!list) return;
-  list.innerHTML = '';
-  for (const task of state.sideTasks.values()) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'side-task-card';
-    button.dataset.threadId = task.threadId;
-    const status = task.status || 'running';
-    const statusLabel = {
-      running:'运行中', inProgress:'运行中', completed:'已完成', interrupted:'已中断',
-      errored:'出错', failed:'失败', shutdown:'已关闭', pendingInit:'等待启动', notFound:'未找到'
-    }[status] || status;
-    button.innerHTML = `${codexIcon('messageSquare')}<span class="side-task-copy"><strong>${escapeHtml(task.agentPath || task.model || '子任务')}</strong><small>${escapeHtml(task.message || task.prompt || task.threadId)}</small></span><span class="side-task-status ${escapeHtml(status)}">${escapeHtml(statusLabel)}</span>`;
-    button.onclick = async() => {
-      button.disabled = true;
-      button.setAttribute('aria-busy', 'true');
-      await openThread(task.threadId, {
-        id: task.threadId,
-        name: task.agentPath || task.model || '子任务',
-        preview: task.prompt || task.message || '',
-        cwd: state.active?.cwd || state.config.defaultCwd,
-        source: 'local',
-        sideTask: true
-      });
-      if (button.isConnected) {
-        button.disabled = false;
-        button.removeAttribute('aria-busy')
-      }
-    };
-    list.append(button)
-  }
-  if (!state.sideTasks.size) list.innerHTML = '<div class="side-task-empty">此对话启动的子任务会显示在这里。</div>';
+  features.subagents?.renderSideTasks();
 }
 
 function upsertItem(item, turnId, root = $('#conversation'), changed = null, steering) {
@@ -473,11 +383,12 @@ function upsertItem(item, turnId, root = $('#conversation'), changed = null, ste
       const path = ch.path || ch.filePath || '已更改的文件';
       state.changes.set(path, ch)
     }
-    if (live) syncTurnReviewFromItems(turnId);
+    if (live) features.review?.syncTurnReviewFromItems(turnId);
   }
-  if (item.type === 'dynamicToolCall' && item.status === 'completed' && item.filePath &&
-      capabilities.fileSummary) addWrittenFile(state.turns.get(turnId), item);
-  if (item.type === 'collabAgentToolCall' || item.type === 'subAgentActivity') updateSideTasks(item)
+  if (item.type === 'dynamicToolCall' && item.status === 'completed' && item.filePath) {
+    features.fileSummary?.addWrittenFile(state.turns.get(turnId), item, imageCwd(item));
+  }
+  if (item.type === 'collabAgentToolCall' || item.type === 'subAgentActivity') features.subagents?.updateSideTasks(item);
   if (live) scrollBottom();
   return row || el;
 }

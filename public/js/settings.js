@@ -1,166 +1,52 @@
-import { checkCliUpdate, renderAgentUsage, usageSlot } from "./agent.js";
-import { agentFetch, apiPath } from "./access.js";
-import { codexIcon, codexIconSvg } from "../codex-icons.js";
-import { accountPlanLabel, themeButtonState, themes } from "../i18n.js";
+import { checkCliUpdate, renderAgentUsage } from "./agent.js";
+import { features } from "./features.js";
+import { icon, iconSvg } from "../icons.js";
+import { themeButtonState, themes } from "../i18n.js";
 import { createLatestRequestGate } from "../ui-core.js";
 import { rpc } from "./bridge.js";
 import { $, state } from "./context.js";
-import { syncPermissionControl } from "./models.js";
 
-const accountRequestGate = createLatestRequestGate();
-const accountUsageRequestGate = createLatestRequestGate();
 let accountUsageRefreshTimer;
 
 export function resetAgentSettings() {
   closeToolsMenu();
-  accountRequestGate.next();
-  accountUsageRequestGate.next();
   clearTimeout(accountUsageRefreshTimer);
   invalidateArchiveCount();
-  renderAccount(null);
-  $('#accountMenuAvatar').replaceChildren();
-  $('#accountAvatar').replaceChildren();
   $('#sidebarUsageDetails').replaceChildren();
   $('#usageDetails').replaceChildren();
 }
 
-function visibleUsageDetails() {
+export function visibleUsageDetails() {
   if ($('#usageDialog').open) return $('#usageDetails');
   return $('#toolsMenu').hidden ? null : $('#sidebarUsageDetails');
 }
 
-async function loadAccount(refresh = false) {
+export async function loadAccount(refresh = false) {
   invalidateArchiveCount();
-  if (!state.config.capabilities.account) return;
-  const requestId = accountRequestGate.next();
-  accountUsageRequestGate.next();
   clearTimeout(accountUsageRefreshTimer);
-  const detail = usageSlot(visibleUsageDetails(), 'account');
-  if (detail) detail.textContent = '正在读取额度…';
-  try {
-    const response = await agentFetch(`/api/account${refresh ? '?refresh=1' : ''}`, {cache: 'no-store'}), account = await response.json();
-    if (!response.ok) throw new Error(account.error || '无法加载账号');
-    if (!accountRequestGate.isCurrent(requestId)) return;
-    renderAccount(account);
-    loadAccountUsage();
-  } catch {
-    if (accountRequestGate.isCurrent(requestId)) {
-      renderAccount({displayName: null, avatarUrl: null, planType: null, initials: '?'});
-      loadAccountUsage();
-    }
-  }
+  return features.account?.loadAccount(refresh);
 }
 
 export async function loadAccountUsage() {
   const root = visibleUsageDetails();
   if (!root || document.hidden) return;
-  if (state.config.capabilities.cacheUsage) renderAgentUsage(root);
-  if (!state.config.capabilities.account) return;
-  const detail = usageSlot(root, 'account');
   clearTimeout(accountUsageRefreshTimer);
-  const requestId = accountUsageRequestGate.next();
-  if (!state.connected) {
-    detail.textContent = '等待连接 ' + state.config.agent.name + '…';
-    return;
-  }
-  if (state.account?.type === 'apiKey') {
-    detail.textContent = 'API 密钥模式不提供订阅额度';
-    return;
-  }
-  if (!detail.hasChildNodes()) {
-    const pending = document.createElement('span');
-    pending.className = 'usage-loading';
-    pending.textContent = '正在读取额度…';
-    detail.append(pending);
-  }
-  const current = () => root === visibleUsageDetails() && accountUsageRequestGate.isCurrent(requestId);
-  try {
-    const usage = await rpc('account/rateLimits/read');
-    if (current()) renderAccountUsage(usage, detail);
-  } catch {
-    if (current()) detail.textContent = '暂时无法读取额度，请稍后重试';
-  }
+  renderAgentUsage(root);
+  return features.account?.loadUsage(root);
+}
+
+export function toggleAccountMenu(force) {
+  features.account?.toggleAccountMenu(force);
+}
+
+export function renderAccount(account) {
+  features.account?.renderAccount(account);
 }
 
 function scheduleAccountUsageRefresh() {
   if (!visibleUsageDetails() || document.hidden) return;
   clearTimeout(accountUsageRefreshTimer);
   accountUsageRefreshTimer = setTimeout(loadAccountUsage, 500);
-}
-
-function renderAccountUsage(usage, detail) {
-  const compact = Boolean(detail.closest('#sidebarUsageDetails'));
-  const formatTime = date => date.toLocaleString('zh-CN', compact
-    ? {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'} : undefined);
-  detail.replaceChildren();
-  const limits = usage?.rateLimits;
-  const windows = [limits?.primary, limits?.secondary].filter(item => Number.isFinite(item?.usedPercent));
-  if (!windows.length) {
-    detail.textContent = '暂无可用额度数据';
-    return;
-  }
-  if (usage.recordedAt) {
-    const source = document.createElement('small');
-    source.textContent = (compact ? '' : state.config.agent.name + ' ') + '最近记录 · ' + formatTime(new Date(usage.recordedAt));
-    detail.append(source);
-  }
-  const percent = new Intl.NumberFormat('zh-CN', {style:'percent', maximumFractionDigits:1});
-  for (const [duration, name] of [[300, '5 小时'], [10080, '本周']]) {
-    const limit = windows.find(item => item.windowDurationMins === duration);
-    if (!limit) continue;
-    const remaining = Math.max(0, Math.min(100, 100 - limit.usedPercent));
-    const line = document.createElement('div');
-    line.className = 'usage-detail';
-    const label = document.createElement('strong');
-    if (compact) {
-      const bar = document.createElement('progress');
-      bar.max = 100;
-      bar.value = remaining;
-      bar.setAttribute('aria-hidden', 'true');
-      line.append(name, bar);
-    }
-    label.textContent = (compact ? '' : name + '剩余 ') + percent.format(remaining / 100);
-    line.append(label);
-    if (limit.resetsAt) {
-      const time = document.createElement('small');
-      time.textContent = formatTime(new Date(limit.resetsAt * 1000)) + ' 重置';
-      line.append(time);
-    }
-    detail.append(line);
-  }
-}
-
-function renderAccount(account) {
-  state.account = account;
-  syncPermissionControl();
-  const button = $('#accountButton');
-  button.hidden = true;
-  $('#accountLogout').hidden = true;
-  toggleAccountMenu(false);
-  if (!state.config.capabilities.account || state.config.team || account?.avatarUrl !== '/api/account/avatar') return;
-
-  // 只在真实头像加载成功后显示入口，失败时不占位。
-  const image = new Image();
-  image.alt = '';
-  image.onload = () => {
-    if (account !== state.account) return;
-    const displayName = account.remote || account.displayName === 'Profile' ? '' : account.displayName?.trim();
-    button.title = displayName || (account.remote ? '管理员' : state.config.agent.name + ' 账号');
-    $('#accountMenuName').textContent = button.title;
-    $('#accountMenuSubtitle').textContent = accountPlanLabel(account.planType);
-    $('#accountMenuAvatar').replaceChildren(image.cloneNode());
-    $('#accountAvatar').replaceChildren(image);
-    $('#accountLogout').hidden = !!account.remote;
-    button.hidden = false;
-  };
-  image.src = apiPath(account.avatarUrl + '?v=' + Date.now());
-}
-
-function toggleAccountMenu(force) {
-  const menu = $('#accountMenu');
-  const open = Boolean(state.config.capabilities.account && (force ?? menu.hidden));
-  menu.hidden = !open;
-  $('#accountButton').setAttribute('aria-expanded', String(open));
 }
 
 const archiveRequests = createLatestRequestGate();
@@ -306,7 +192,7 @@ export function initToolsMenu() {
     option.type = 'button';
     option.className = 'tool-row';
     option.value = id;
-    option.innerHTML = '<i class="swatch"></i>' + label + codexIcon('check');
+    option.innerHTML = '<i class="swatch"></i>' + label + icon('check');
     option.firstElementChild.style.backgroundColor = color;
     option.onclick = () => {
       localStorage.setItem('baton-skin', id);
@@ -319,12 +205,12 @@ export function initToolsMenu() {
 
   const theme = $('#cycleTheme'), options = $('#themeOptions');
   const storageKey = 'webui-theme';
-  for (const {id, label, icon} of themes) {
+  for (const {id, label, icon:glyph} of themes) {
     const option = document.createElement('button');
     option.type = 'button';
     option.className = 'tool-row';
     option.value = id;
-    option.innerHTML = codexIcon(icon) + label + codexIcon('check');
+    option.innerHTML = icon(glyph) + label + icon('check');
     option.onclick = () => {
       localStorage.setItem(storageKey, id);
       render();
@@ -335,7 +221,7 @@ export function initToolsMenu() {
   }
   function render() {
     const {id, label, icon} = themeButtonState(localStorage.getItem(storageKey));
-    $('#themeIcon').innerHTML = codexIconSvg(icon);
+    $('#themeIcon').innerHTML = iconSvg(icon);
     $('#themeLabel').textContent = label;
     for (const option of options.children) option.setAttribute('aria-pressed', String(option.value === id));
     window.applyAppearance();
@@ -349,4 +235,4 @@ export function initToolsMenu() {
   render();
 }
 
-export { accountUsageRefreshTimer, loadAccount, renderAccount, scheduleAccountUsageRefresh, toggleAccountMenu };
+export { accountUsageRefreshTimer, scheduleAccountUsageRefresh };

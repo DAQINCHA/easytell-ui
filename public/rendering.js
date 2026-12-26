@@ -1,7 +1,7 @@
 import { apiPath, config, workspaceUploadPath } from './js/access.js';
 import { isShareAddress, sharedMedia } from './js/shared-media.js';
 import { escapeHtml, renderMarkdown, patchMarkdownEl } from "./markdown.js";
-import { codexIcon } from "./codex-icons.js";
+import { icon as uiIcon } from "./icons.js";
 import { stripAgentInternalMarkup } from "./js/agent-messages.js";
 
 export { agentMessageText, stripAgentInternalMarkup } from "./js/agent-messages.js";
@@ -62,7 +62,7 @@ export function questionReplies(items, previous = []) {
 }
 
 export function renderQuestionSummary(questions, values = []) {
-  const check = codexIcon("check", "question-check") + '<span class="sr-only">你的回答</span>';
+  const check = uiIcon("check", "question-check") + '<span class="sr-only">你的回答</span>';
   return questions.map((question, index) => {
     const title = escapeHtml(questionTitle(question));
     const value = question.isSecret && index < values.length ? "已回答（内容已隐藏）" : values[index];
@@ -75,7 +75,7 @@ export function renderQuestionSummary(questions, values = []) {
       const description = option.description ? `<small>${escapeHtml(option.description)}</small>` : "";
       return `<li${i === selected ? ' class="question-answer"' : ""}>${i === selected ? check : ""}<span>${escapeHtml(optionLabel(option))}${description}</span></li>`;
     }).join("");
-    return `<details class="question-summary"><summary>${heading}${codexIcon("chevronDown", "question-chevron")}${answer}</summary>
+    return `<details class="question-summary"><summary>${heading}${uiIcon("chevronDown", "question-chevron")}${answer}</summary>
       <ul>${rows}${value && selected < 0 ? `<li class="question-custom-answer">${answer}</li>` : ""}</ul></details>`;
   }).join("");
 }

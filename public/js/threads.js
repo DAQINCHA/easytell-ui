@@ -1,23 +1,22 @@
+import { features } from "./features.js";
 import { renderQueue } from "./queue.js";
 import { agentKey, agentStorage, tabSelection, workspaceKey as storageKey } from "./access.js";
 import { currentFolder, groupFor, groupKey, groupMenu, teamGroups, syncGroupControl } from "./team-groups.js";
 import { sessionOptions } from "./versions.js";
 import { invalidateThreadSummaries, refreshThreadList, resetActiveThreadSync, setActiveTurnId } from "./sync.js";
 import { brandMark } from "../brand.js";
-import { codexIcon } from "../codex-icons.js";
-import { requestWaitingState, waitingStates } from "../codex-surfaces.js";
+import { icon as uiIcon } from "../icons.js";
+import { requestWaitingState, waitingStates } from "../surfaces.js";
 import { sidebarThreadView } from "../ui-core.js";
 import { revealScene } from "../ui-motion.js";
 import { $, escapeHtml, formatAge, hasComposerInput, state, toast } from "./context.js";
 import { pendingApprovals, rpc } from "./bridge.js";
 import { beginComposerDraft, canSwitchWithAttachments, closeComposerAutocomplete } from "./composer.js";
 import { deleteThreadDraft, hasThreadDraft } from "./drafts.js";
-import { deletePlanAnswers, hasPendingQuestions } from "./questions.js";
+import { hasPendingQuestions } from "./questions.js";
 import { captureReadingPosition, clearHistoryControls, openThread, stopHistoryAnchor } from "./history.js";
 import { deleteThreadModel, renderContextUsage } from "./models.js";
 import { renderSideFiles, setMobileSidebarOpen, setSidePanelOpen } from "./panels.js";
-import { disposeSideChat } from "./side-chat.js";
-import { resetReviewState } from "./review.js";
 import { renderSideTasks } from "./timeline.js";
 import { refreshComposerPlaceholder, setWorkspace, syncProjectControl } from "./workspace.js";
 
@@ -120,7 +119,7 @@ export function restoreAgentThreads() {
   fullThreadLists.clear();
   for (const key of view?.expanded || []) expandedByDefault.add(key);
   for (const key of view?.full || []) fullThreadLists.add(key);
-  resetReviewState();
+  features.review?.resetReviewState();
   renderThreadTitle();
   $('#threadList').replaceChildren();
   $('.sidebar-scroll').scrollTop = 0;
@@ -137,7 +136,7 @@ export function setAgentThreadTarget(threadId) {
 function clearConversationRuntime({keepPanel = false} = {}) {
   if (!keepPanel) {
     if (!$('#sideChatPanel').hidden) setSidePanelOpen(false);
-    else disposeSideChat();
+    else features.sideChat?.disposeSideChat();
   }
   stopHistoryAnchor();
   clearHistoryControls();
@@ -206,7 +205,7 @@ function startNewTask({cwd, groupId} = {}) {
   state.turnWindow = null;
   clearConversationRuntime();
   state.changes.clear();
-  resetReviewState();
+  features.review?.resetReviewState();
   closeComposerAutocomplete();
   renderThreadTitle();
   refreshComposerPlaceholder();
@@ -377,7 +376,7 @@ function workspaceActions(group, label) {
     button.dataset.workspaceAction = action;
     button.title = title;
     button.setAttribute('aria-label', title + ' · ' + label);
-    button.innerHTML = codexIcon(icon);
+    button.innerHTML = uiIcon(icon);
     return button;
   }
   const create = actionButton('new', 'plus', '新建会话');
@@ -470,7 +469,7 @@ async function deleteThread(thread) {
   try {
     await rpc('thread/delete', {threadId: thread.id});
     deleteThreadDraft(thread.id);
-    deletePlanAnswers(thread.id);
+    features.plan?.deletePlanAnswers(thread.id);
     deleteThreadModel(thread.id);
     removeFromSidebar(thread.id);
     toast('任务已删除');
@@ -502,7 +501,7 @@ function showActivity(row, slot, kind) {
   if (slot.dataset.state === kind) return;
   slot.dataset.state = kind;
   const waiting = waitingStates[kind];
-  slot.innerHTML = waiting ? codexIcon(waiting.icon)
+  slot.innerHTML = waiting ? uiIcon(waiting.icon)
     : kind === 'unread' ? '<span class="unread-dot"></span>'
     : kind === 'working' ? '<span class="turn-working-spinner thread-working-spinner"></span>' : '';
   slot.title = waiting?.label || (kind === 'unread' ? '已完成，未查看' : kind ? '正在处理' : '');
@@ -620,7 +619,7 @@ function threadLabel(thread, pinned) {
   const projectless = sidebarProjectKey(thread) === '__tasks__';
   const workspace = document.createElement('span');
   workspace.className = 'thread-workspace';
-  workspace.innerHTML = codexIcon(projectless ? 'messageSquare' : 'folderOpen');
+  workspace.innerHTML = uiIcon(projectless ? 'messageSquare' : 'folderOpen');
   workspace.append(threadWorkspaceName(thread));
   const label = document.createElement('span');
   label.className = 'pinned-thread-label';
@@ -637,7 +636,7 @@ function sessionOptionsButton(thread) {
   button.setAttribute('aria-haspopup', 'dialog');
   button.setAttribute('aria-controls', 'sessionDialog');
   button.setAttribute('aria-expanded', 'false');
-  button.innerHTML = codexIcon('ellipsis');
+  button.innerHTML = uiIcon('ellipsis');
   button.onclick = event => {
     event.stopPropagation();
     sessionOptions(thread, button);
@@ -755,7 +754,7 @@ function fillGroupRows(group, compact, {heading, threadsNode, activity}) {
     toggle.setAttribute('aria-expanded', String(showAll));
     const label = showAll ? '收起' : `展开全部 ${group.threads.length} 条`;
     toggle.setAttribute('aria-label', label + ' · ' + heading.title);
-    toggle.innerHTML = codexIcon('chevronDown') + label;
+    toggle.innerHTML = uiIcon('chevronDown') + label;
     resize();
   }
   toggle.onclick = () => {
@@ -803,12 +802,12 @@ function renderThreads() {
     heading.title = group.name || (group.key === '__tasks__' ? '任务' : shortPath(group.key));
     const pinned = group.key === '__pinned__';
     const icon = pinned ? 'pin' : group.key === '__tasks__' ? 'messageSquare' : 'folderOpen';
-    heading.innerHTML = `${codexIcon(icon)}<span>${escapeHtml(group.name || sidebarProjectName(group.key))}</span>${codexIcon('chevronRight', 'sidebar-project-chevron')}`;
+    heading.innerHTML = `${uiIcon(icon)}<span>${escapeHtml(group.name || sidebarProjectName(group.key))}</span>${uiIcon('chevronRight', 'sidebar-project-chevron')}`;
     if (state.config.team && group.id) {
       if (group.canReorder) heading.classList.add('team-draggable');
       if (group.isDefault) {
         heading.title += ' · 本机默认';
-        heading.lastElementChild.insertAdjacentHTML('beforebegin', codexIcon('star', 'group-star'));
+        heading.lastElementChild.insertAdjacentHTML('beforebegin', uiIcon('star', 'group-star'));
       }
     }
     section.append(heading);

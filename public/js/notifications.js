@@ -1,7 +1,7 @@
 import { agentKey, agentStorage, config } from "./access.js";
 import { activityThread } from "./agent-activity.js";
-import { codexIcon } from "../codex-icons.js";
-import { notificationThread, taskNotificationThread, waitingStates } from "../codex-surfaces.js";
+import { icon as uiIcon } from "../icons.js";
+import { notificationThread, taskNotificationThread, waitingStates } from "../surfaces.js";
 import { rpc } from "./bridge.js";
 import { $, scrollBottom, state } from "./context.js";
 import { openThread } from "./history.js";
@@ -146,8 +146,8 @@ function showBanner(thread, label, kind, pendingId, source, keep = false) {
   if (source) row.dataset.agent = source.id;
   if (pendingId) row.dataset.pendingId = pendingId;
   row.innerHTML = `<button type="button" class="task-banner-open">
-    ${codexIcon(icon)}<span><strong></strong><small></small></span>
-  </button><button type="button" class="icon-button" aria-label="关闭通知">${codexIcon('x')}</button>`;
+    ${uiIcon(icon)}<span><strong></strong><small></small></span>
+  </button><button type="button" class="icon-button" aria-label="关闭通知">${uiIcon('x')}</button>`;
   row.querySelector('strong').textContent = label;
   row.querySelector('small').textContent = title;
   row.querySelector('.task-banner-open').title = label + '\n' + title;

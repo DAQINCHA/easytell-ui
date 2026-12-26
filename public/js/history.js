@@ -1,3 +1,4 @@
+import { features } from "./features.js";
 import {
   resetActiveThreadSync,
   scheduleActiveThreadSync,
@@ -15,7 +16,6 @@ import { onServerRequest } from "./events.js";
 import { clearPendingQuestions, showQuestionReplies } from "./questions.js";
 import { renderContextUsage, saveThreadModel } from "./models.js";
 import { setMobileSidebarOpen } from "./panels.js";
-import { renderChanges, resetReviewState } from "./review.js";
 import {
   addStartedThread,
   clearConversationRuntime,
@@ -81,7 +81,7 @@ function prepareThread(summary) {
   state.turnWindow = null;
   clearConversationRuntime();
   state.changes.clear();
-  resetReviewState();
+  features.review?.resetReviewState();
   closeComposerAutocomplete();
   restoreComposerDraft();
   renderContextUsage();
@@ -135,7 +135,7 @@ export function restoreRecentTurns({turns, nextCursor}) {
     clearConversationRuntime({keepPanel:true});
     clearPendingQuestions(thread.id);
     state.changes.clear();
-    resetReviewState();
+    features.review?.resetReviewState();
     state.turnWindow = null;
     thread.turns = turns;
     root.replaceChildren();
@@ -349,7 +349,7 @@ function prependHistory(turns, history, nextCursor) {
     if (newerTasks.size) renderSideTasks();
     for (const [id, diff] of newerReviews) state.turnDiffs.set(id, diff);
     if (review) state.activeReview = review;
-    renderChanges();
+    features.review?.renderChanges();
   }
 }
 

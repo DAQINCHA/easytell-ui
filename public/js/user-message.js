@@ -1,4 +1,4 @@
-import { codexIcon, codexIconSvg } from "../codex-icons.js";
+import { icon as uiIcon, iconSvg } from "../icons.js";
 import { toast } from "./context.js";
 
 export async function copyText(text, button) {
@@ -26,16 +26,16 @@ export async function copyMessageText(button, text) {
   const label = button.querySelector('[aria-live]');
   try {
     await copyText(text, button);
-    icon.innerHTML = codexIconSvg('check');
+    icon.innerHTML = iconSvg('check');
     if (label) label.textContent = '已复制';
   } catch {
     if (!label) return toast('复制失败，请选中消息手动复制');
-    icon.innerHTML = codexIconSvg('triangleAlert');
+    icon.innerHTML = iconSvg('triangleAlert');
     label.textContent = '复制失败，请手动复制';
   }
   clearTimeout(copyTimers.get(button));
   copyTimers.set(button, setTimeout(() => {
-    icon.innerHTML = codexIconSvg('copy');
+    icon.innerHTML = iconSvg('copy');
     if (label) label.textContent = '复制';
   }, 1600));
 }
@@ -51,7 +51,7 @@ export function createUserMessage(text = '') {
   button.className = 'icon-button small user-message-copy';
   button.title = '复制消息';
   button.setAttribute('aria-label', button.title);
-  button.innerHTML = codexIcon('copy');
+  button.innerHTML = uiIcon('copy');
   button.onclick = () => copyMessageText(button, message.textContent);
   row.append(message, button);
   return row;

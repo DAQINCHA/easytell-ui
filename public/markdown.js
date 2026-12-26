@@ -1,4 +1,4 @@
-import { codexIcon } from "./codex-icons.js";
+import { icon as uiIcon } from "./icons.js";
 import { detectCodeLanguage, highlightCode } from "./js/code-highlight.js";
 
 const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -92,7 +92,7 @@ function codeBlock(code, lang) {
   return '<div class="code-block">' +
     `<div class="code-toolbar" data-language="${label}">` +
     '<button class="code-copy" type="button" title="复制代码" aria-label="复制代码">' +
-    codexIcon('copy') + '<span aria-live="polite">复制</span></button></div>' +
+    uiIcon('copy') + '<span aria-live="polite">复制</span></button></div>' +
     `<pre><code class="language-${escapeHtml(language || 'text')}">` +
     highlightCode(code, language, escapeHtml) + '</code></pre></div>';
 }

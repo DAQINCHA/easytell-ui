@@ -1,19 +1,18 @@
-import { codexIcon } from "../codex-icons.js";
-import { buildApprovalModel, permissionRows, requestWaitingState } from "../codex-surfaces.js";
+import { features } from "./features.js";
+import { icon as uiIcon } from "../icons.js";
+import { buildApprovalModel, permissionRows, requestWaitingState } from "../surfaces.js";
 import { patchAssistantMarkdown } from "../rendering.js";
 import { applyTerminalInteraction, ensureActivity, updateActivitySummary } from "./activity.js";
 import { $, escapeHtml, scrollBottom, state, toast } from "./context.js";
 import { pendingApprovals, respondToAgent } from "./bridge.js";
-import { closeComposerAutocomplete, submitting } from "./composer.js";
 import { resumeFollowingBeforeUpdate, subscribeToLoadedThread } from "./history.js";
 import { updateContextUsage } from "./models.js";
 import { clearPendingBanner, notifyPending, notifyTaskCompleted } from "./notifications.js";
 import { openReviewPanel } from "./panels.js";
 import { syncCompactHint } from "./queue.js";
-import { clearPendingQuestions, questionForm, receiveQuestionItem, restoreQuestions, savePlanAnswer, showQuestionReplies } from "./questions.js";
-import { diffForTurn, recordTurnReview } from "./review.js";
+import { clearPendingQuestions, questionForm, receiveQuestionItem, restoreQuestions, showQuestionReplies } from "./questions.js";
 import { invalidateArchiveCount, loadAccount, scheduleAccountUsageRefresh } from "./settings.js";
-import { activeTurnId, recoverActiveThread, refreshThreadsSoon, resizePrompt, scheduleActiveThreadSync, setActiveTurnId } from "./sync.js";
+import { activeTurnId, recoverActiveThread, refreshThreadsSoon, scheduleActiveThreadSync, setActiveTurnId } from "./sync.js";
 import {
   addStartedThread,
   refreshSidebarActivity,
@@ -25,38 +24,15 @@ import {
 } from "./threads.js";
 import { imageCwd, syncTurnError, syncWorkedForDivider, turnDurationMs, upsertItem } from "./timeline.js";
 
-let editorRequest = 0;
-function fillExtensionDraft({threadId, text}) {
-  if (!threadId || threadId !== state.active?.id || typeof text !== 'string') return;
-  const source = state.events, request = ++editorRequest;
-  function fill() {
-    if (source !== state.events || threadId !== state.active?.id || request !== editorRequest) return;
-    // 扩展可能先于命令发送回执到达。等原命令从输入框清掉，并保护已开始的新草稿。
-    if (submitting) return setTimeout(fill, 80);
-    const field = $('#prompt');
-    if (field.value || state.composerMentions.length) return toast('输入框已有草稿，未覆盖为扩展提供的内容');
-    closeComposerAutocomplete();
-    field.value = text;
-    resizePrompt();
-  }
-  fill();
-}
-
 function onNotification(method, p) {
   const capabilities = state.config.capabilities;
-  if ((method === 'agent/editorText' || method === 'agent/notice') && !capabilities.extensionUi) return;
+  if (method === 'agent/editorText' || method === 'agent/notice') {
+    return features.extensionUi?.onNotification(method, p);
+  }
   if (method === 'thread/branch/changed' && !capabilities.nativeTree) return;
   if (method === 'thread/compacted' && !capabilities.compact) return;
   if ((method === 'turn/diff/updated' || method.startsWith('item/fileChange/')) && !capabilities.review) return;
   if (method.startsWith('account/') && !capabilities.account) return;
-  if (method === 'agent/editorText') return fillExtensionDraft(p);
-  if (method === 'agent/notice') {
-    if (!p.threadId || p.threadId === state.active?.id) {
-      state.lastNotice = p;
-      toast(p.text, 4500);
-    }
-    return;
-  }
   if (method === 'thread/branch/changed') {
     if (state.active && p.threadId === state.active.id) {
       state.active.branchChanged = true;
@@ -153,7 +129,7 @@ function onNotification(method, p) {
   }
   else if (method === 'turn/diff/updated') {
     if (p.threadId && state.active?.id && p.threadId !== state.active.id) return;
-    recordTurnReview(p.turnId, p.diff || '', 'native')
+    features.review?.recordTurnReview(p.turnId, p.diff || '', 'native')
   }
   else if (method === 'turn/completed') {
     if ((!p.threadId || p.threadId === state.active?.id) && (!p.turn?.id || activeTurnId() === p.turn.id)) setActiveTurnId('');
@@ -213,14 +189,14 @@ function setApprovalWaiting(group, itemId, waiting) {
 }
 
 function approvalIcon(kind) {
-  return kind === 'network' ? codexIcon('globe') : kind === 'patch' ? codexIcon('fileDiff') : kind === 'permission' ? codexIcon('shield') : codexIcon('terminal')
+  return kind === 'network' ? uiIcon('globe') : kind === 'patch' ? uiIcon('fileDiff') : kind === 'permission' ? uiIcon('shield') : uiIcon('terminal')
 }
 
 function approvalBody(model, p) {
   if (model.kind === 'exec' || model.kind === 'network') return `<div class="approval-command"><code>${escapeHtml(p.command || model.title)}</code></div>`;
   if (model.kind === 'patch') {
-    const review = diffForTurn(p.turnId);
-    return review?.hasChanges ? `<button type="button" class="approval-review-link">${codexIcon('fileDiff')}<span>审阅 ${review.fileCount} 个已更改文件</span><span class="plus">+${review.linesAdded}</span><span class="minus">−${review.linesDeleted}</span></button>`: ''
+    const review = features.review?.diffForTurn(p.turnId);
+    return review?.hasChanges ? `<button type="button" class="approval-review-link">${uiIcon('fileDiff')}<span>审阅 ${review.fileCount} 个已更改文件</span><span class="plus">+${review.linesAdded}</span><span class="minus">−${review.linesDeleted}</span></button>`: ''
   }
   return permissionRows(p.permissions).map(row => `<div class="permission-row"><span>${escapeHtml(row.label)}</span><code>${escapeHtml(shortPath(row.value))}</code></div>`).join('')
 }
@@ -253,7 +229,7 @@ function renderApprovalActions(card, model, answer) {
   toggle.className = 'approval-menu-toggle';
   toggle.setAttribute('aria-label', '审批选项');
   toggle.setAttribute('aria-expanded', 'false');
-  toggle.innerHTML = codexIcon('chevronDown');
+  toggle.innerHTML = uiIcon('chevronDown');
   const menu = document.createElement('div');
   menu.className = 'approval-menu';
   menu.hidden = true;
@@ -303,13 +279,15 @@ function onServerRequest(req) {
   if (p.threadId && p.threadId !== state.active?.id) return;
   if (state.requestCards.get(req.id)?.card.isConnected) return;
   resumeFollowingBeforeUpdate();
+  const origin = state;
   const group = ensureActivity(p.turnId || 'approval', $('#conversation'), p.itemId);
   if (kind === 'waitingOnUserInput') {
     const questions = p.questions || [];
     const card = questionForm(questions, async values => {
       const answers = Object.fromEntries(questions.map(({id}, index) => [id, {answers: [values[index]]}]));
       await respondToAgent(req.id, {answers});
-      if (state.config.capabilities.plan) savePlanAnswer(req, values);
+      if (state !== origin) return;
+      features.plan?.savePlanAnswer(req, values);
       resolveServerRequest(req.id);
     });
     $('#questionDeck').prepend(card);
@@ -320,21 +298,21 @@ function onServerRequest(req) {
   }
   const model = buildApprovalModel(req, state.config.agent.name), card = document.createElement('section');
   card.className = 'approval-card';
-  card.dataset.codexApprovalSurface = '';
   card.innerHTML = `<div class="approval-content"><div class="approval-identity">${approvalIcon(model.kind)}<span>${escapeHtml(model.identity)}</span></div><div class="approval-title">${escapeHtml(model.title)}</div>${model.subtitle ? `<div class="approval-subtitle">${escapeHtml(shortPath(model.subtitle))}</div>`: ''}${model.reason ? `<div class="approval-reason"><span>原因</span><p>${escapeHtml(model.reason)}</p></div>`: ''}</div><div class="approval-body">${approvalBody(model, p)}</div><div class="approval-actions"><div class="approval-actions-main"></div></div>`;
   const answer = async decision => {
     const buttons = card.querySelectorAll('button');
     buttons.forEach(button => button.disabled = true);
     try {
       await respondToAgent(req.id, model.kind === 'permission' ? decision : {decision});
-      resolveServerRequest(req.id);
+      if (state === origin) resolveServerRequest(req.id);
     } catch (error) {
+      if (state !== origin) return;
       buttons.forEach(button => button.disabled = false);
       toast(error.message);
     }
   };
   renderApprovalActions(card, model, answer);
-  card.querySelector('.approval-review-link')?.addEventListener('click', () => openReviewPanel(diffForTurn(p.turnId)));
+  card.querySelector('.approval-review-link')?.addEventListener('click', () => openReviewPanel(features.review?.diffForTurn(p.turnId)));
   group.after(card);
   state.requestCards.set(req.id, {card, group, itemId: p.itemId, kind});
   setApprovalWaiting(group, p.itemId, kind);

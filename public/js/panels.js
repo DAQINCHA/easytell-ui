@@ -1,13 +1,12 @@
+import { features } from "./features.js";
 import { agentFetch, agentStorage } from "./access.js";
 import { browserSandboxFor, normalizeBrowserUrl } from "../browser-panel.js";
-import { codexIcon } from "../codex-icons.js";
+import { icon as uiIcon } from "../icons.js";
 import { localDownloadUrl, renderFileMarkdown } from "../rendering.js";
 import { beginPending, endPending } from "../ui-motion.js";
 import { $, escapeHtml, state, toast } from "./context.js";
-import { renderChanges } from "./review.js";
 import { closeToolsMenu, toggleAccountMenu } from "./settings.js";
 import { setTeamWorkspaceMenuOpen } from "./team-groups.js";
-import { disposeSideChat, openSideChat } from "./side-chat.js";
 import { markThreadSeen, shortPath } from "./threads.js";
 import { renderSideTasks } from "./timeline.js";
 
@@ -251,7 +250,7 @@ function setSidePanelView(view, title) {
   if (review) $('#reviewTab').hidden = false;
   if (files || browser || sideTask) $('#utilityTab').hidden = false;
   $('#sidePanelTitle').textContent = title || (launcher ? '新标签页' : review ? '审阅' : $('#utilityTab').textContent);
-  if (review) renderChanges();
+  if (review) features.review?.renderChanges();
   if (files) renderSideFiles(true);
   if (sideTask) renderSideTasks();
   if (overlayPanelsEnabled() && document.body.classList.contains('side-panel-open')) requestAnimationFrame(() => $('#closeSidePanel').focus())
@@ -288,7 +287,7 @@ async function loadFileTreeLevel(container, root, path, signal) {
       const directory = document.createElement('details');
       const summary = document.createElement('summary');
       summary.className = 'files-tree-row';
-      summary.innerHTML = `${codexIcon('chevronRight', 'files-tree-chevron')}${codexIcon('folderOpen')}<span>${escapeHtml(folder.name)}</span>`;
+      summary.innerHTML = `${uiIcon('chevronRight', 'files-tree-chevron')}${uiIcon('folderOpen')}<span>${escapeHtml(folder.name)}</span>`;
       const children = document.createElement('div');
       children.className = 'files-tree-children';
       directory.append(summary, children);
@@ -304,7 +303,7 @@ async function loadFileTreeLevel(container, root, path, signal) {
       link.className = 'files-tree-row files-tree-file';
       link.href = localDownloadUrl(encodeURIComponent(file.path), root);
       link.download = file.name;
-      link.innerHTML = `${codexIcon('file')}<span>${escapeHtml(file.name)}</span>`;
+      link.innerHTML = `${uiIcon('file')}<span>${escapeHtml(file.name)}</span>`;
       entries.append(link);
     }
     if (entries.childNodes.length) container.replaceChildren(entries);
@@ -340,7 +339,7 @@ function renderSideFiles(force = false) {
 
 function openUtilityPanel(kind) {
   if (kind === 'side-task' && !state.config.capabilities.subagents) return;
-  if (kind === 'side-chat') return openSideChat();
+  if (kind === 'side-chat') return features.sideChat?.openSideChat();
   if (kind === 'browser') {
     openBrowserPanel();
     return
@@ -369,7 +368,7 @@ function setSidePanelOpen(open, reset = true) {
     if (reset) setSidePanelView('launcher', '新标签页');
     if (!wasOpen) focusPanel(panel, $('#closeSidePanel'))
   } else {
-    disposeSideChat();
+    features.sideChat?.disposeSideChat();
     $('#sideChatTab').hidden = true;
     $('#sideChatPanel').hidden = true;
     panel.hidden = true;
@@ -391,7 +390,7 @@ export function resetAgentPanels() {
   setSidebarSearchOpen(false);
   setSidePanelOpen(false);
   setSidePanelView('launcher', '新标签页');
-  $('#utilityTab').hidden = true;
+  $('#reviewTab').hidden = $('#utilityTab').hidden = true;
   sideFilesController?.abort();
   sideFilesRoot = null;
   $('#filesTree').replaceChildren();

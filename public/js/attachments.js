@@ -1,4 +1,4 @@
-import { codexIcon } from '../codex-icons.js';
+import { icon as uiIcon } from '../icons.js';
 import { isVideoPath, localDownloadUrl, localImageUrl, localVideoUrl } from '../rendering.js';
 import { workspaceUploadPath } from './access.js';
 
@@ -117,7 +117,7 @@ export function attachmentCard(file, remove, retry) {
       label.setAttribute('aria-label', '重新上传 ' + file.title);
       label.onclick = retry;
     }
-    label.innerHTML = codexIcon('file') + '<span><span class="attachment-name"></span><small></small></span>';
+    label.innerHTML = uiIcon('file') + '<span><span class="attachment-name"></span><small></small></span>';
     label.querySelector('.attachment-name').textContent = file.title;
     label.querySelector('small').textContent = file.error ? file.error :
       !file.path ? '上传中…' : label.dataset.videoSrc ? '播放视频' : Number.isFinite(file.size) ? fileSize(file.size) : '下载文件';
@@ -146,7 +146,7 @@ export function attachmentCard(file, remove, retry) {
     button.type = 'button';
     button.className = 'attachment-remove';
     button.setAttribute('aria-label', '移除 ' + file.title);
-    button.innerHTML = codexIcon('x');
+    button.innerHTML = uiIcon('x');
     button.onclick = remove;
     card.append(button);
   }

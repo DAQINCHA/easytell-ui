@@ -1,8 +1,8 @@
-import { agentFetch, agentStorage, config } from "./access.js";
+import { features } from "./features.js";
+import { agentFetch, config } from "./access.js";
 import { currentFolder } from './team-groups.js';
 import { compactBlockReason, currentQueue, enqueueDraft, renderQueue, syncCompactHint } from "./queue.js";
 import { customCommands, openSkills, workspaceSkills } from "./shortcuts.js";
-import { openSideChat } from "./side-chat.js";
 import {
   activeThreadSyncGeneration,
   activeTurnId,
@@ -12,7 +12,7 @@ import {
   setActiveTurnId
 } from "./sync.js";
 import { NO_ACTIVE_TURN, bridgeErrorCode, threadInputErrorMessage } from "../bridge-errors.js";
-import { codexIcon } from "../codex-icons.js";
+import { icon as uiIcon } from "../icons.js";
 import { applyComposerSuggestion, getComposerAutocomplete } from "../ui-core.js";
 import { beginPending, endPending } from "../ui-motion.js";
 import { attachmentCard, buildUserInput, incompleteAttachment, previewableImage, uploadName } from "./attachments.js";
@@ -27,7 +27,6 @@ import {
   renderContextUsage,
   renderModels,
   saveThreadModel,
-  syncPermissionControl,
   turnSettingsBlockReason
 } from "./models.js";
 import {
@@ -41,7 +40,7 @@ import {
   titleOf
 } from "./threads.js";
 import { upsertItem } from "./timeline.js";
-import { openFolderPicker, refreshComposerPlaceholder } from "./workspace.js";
+import { openFolderPicker } from "./workspace.js";
 
 const autocompleteState = {match: null, items: [], selected: 0, requestId: 0, message: '', pending: null};
 const slashCommandCatalog = () => [
@@ -92,7 +91,7 @@ function renderComposerAutocomplete() {
     }
     const command = menu.dataset.type === 'slash'
       ? `<span class="autocomplete-command">/${escapeHtml(item.command || item.id)}</span>` : '';
-    button.innerHTML = `${codexIcon(item.icon || 'file')}<span class="autocomplete-copy">
+    button.innerHTML = `${uiIcon(item.icon || 'file')}<span class="autocomplete-copy">
       <strong class="autocomplete-title">${escapeHtml(item.title)}</strong>${command}
       <small class="autocomplete-description">${escapeHtml(item.description)}</small>
     </span>`;
@@ -255,15 +254,6 @@ function moveComposerAutocomplete(delta) {
   selected.scrollIntoView({block:'nearest'});
 }
 
-function setPlanMode(active) {
-  if (!config.capabilities.plan) return;
-  state.planMode = Boolean(active);
-  agentStorage.setItem('webui-plan', String(state.planMode));
-  refreshComposerPlaceholder();
-  syncPermissionControl();
-  renderQueue()
-}
-
 function applyAutocompleteToken(match, replacement) {
   const input = $('#prompt'), result = applyComposerSuggestion(input.value, match, replacement);
   input.value = result.text;
@@ -312,7 +302,7 @@ function renderContextTray() {
     const chip = document.createElement('div');
     chip.className = 'composer-context-chip';
     chip.dataset.contextId = mention.id;
-    chip.innerHTML = `${codexIcon(mention.icon || 'file')}<span>${escapeHtml(mention.title)}</span><button type="button" aria-label="移除 ${escapeHtml(mention.title)}">${codexIcon('x')}</button>`;
+    chip.innerHTML = `${uiIcon(mention.icon || 'file')}<span>${escapeHtml(mention.title)}</span><button type="button" aria-label="移除 ${escapeHtml(mention.title)}">${uiIcon('x')}</button>`;
     chip.querySelector('button').onclick = remove;
     tray.append(chip)
   }
@@ -343,13 +333,13 @@ function selectComposerAutocomplete(index = autocompleteState.selected) {
 }
 
 function runSideCommand(text = '') {
-  if (!openSideChat(text)) return;
+  if (!features.sideChat?.openSideChat(text)) return;
   $('#prompt').value = '';
   resizePrompt();
 }
 
 function runCommand(id) {
-  if (id === 'plan') setPlanMode(!state.planMode);
+  if (id === 'plan') features.plan?.setPlanMode(!state.planMode);
   if (id === 'model' || id === 'reasoning') openModelMenu();
   if (id === 'project') openFolderPicker();
   if (id === 'compact') compactThread();
@@ -562,17 +552,7 @@ async function uploadAttachment(item, draftId) {
 
 function turnOptions(cwd) {
   const policy = config.capabilities.permissions ? permissionTurnPolicy(cwd) : {};
-  if (!config.capabilities.plan) return policy;
-  const model = state.selectedModel;
-  const effort = $('#effortSelect').value || null;
-  if (!model) throw new Error('请等待模型加载完成');
-  return {
-    ...policy,
-    collaborationMode: {
-      mode: state.planMode ? 'plan' : 'default',
-      settings: { model, reasoning_effort: effort, developer_instructions: null }
-    }
-  };
+  return {...policy, ...features.plan?.turnOptions()};
 }
 
 async function compactThread() {
@@ -688,9 +668,8 @@ async function startTurn(turn) {
   }
 }
 
-// A retry has its own input. Never replace or clear the user's current draft.
-export async function retryNativeTurn(branchRetry, input) {
-  if (!config.capabilities.nativeTree) throw new Error('当前 Agent 不支持在原会话中重试');
+// 发送历史版本的输入时保留当前草稿，沿用正常发送时的模型、权限和并发限制。
+export async function sendVersion(input, options) {
   const reason = connectionBlockReason() || turnSettingsBlockReason();
   if (reason) throw new Error(reason);
   if (submitting || activeTurnId() || currentQueue()?.items.length || currentQueue()?.compacting) {
@@ -698,7 +677,7 @@ export async function retryNativeTurn(branchRetry, input) {
   }
   submitting = true;
   try {
-    await rpc('turn/start', {threadId:state.active.id, input, branchRetry, cwd:state.active.cwd,
+    await rpc('turn/start', {threadId:state.active.id, input, ...options, cwd:state.active.cwd,
       model:state.selectedModel, effort:$('#effortSelect').value || null, ...turnOptions(state.active.cwd)});
   } finally { submitting = false }
 }
@@ -740,7 +719,7 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
     if (shortcut) {
       text = [shortcut.template.text, command[2]].filter(Boolean).join('\n');
     } else if (id === 'plan' && command[2]) {
-      setPlanMode(true);
+      features.plan?.setPlanMode(true);
       text = command[2];
     } else if (directCommands.has(id) || slashCommandCatalog().some(item => item.id === id)) {
       if (command[2]) return toast('该命令不接受额外内容');
@@ -849,7 +828,6 @@ export {
   handlePromptInput,
   handlePromptKeydown,
   renderContextTray,
-  setPlanMode,
   submitPrompt,
   syncAttachmentUploadControls
 };

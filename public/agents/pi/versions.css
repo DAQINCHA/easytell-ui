@@ -1,0 +1,6 @@
+#nativeBranches button {
+  display:grid; gap:4px; width:100%; padding:10px 12px; text-align:left; overflow-wrap:anywhere;
+}
+#nativeBranches strong { font-weight:500 }
+#nativeBranches span { font-size:13px; color:var(--app-text-secondary) }
+#nativeBranches button:disabled { color:var(--app-text); background:var(--app-hover) }

@@ -1,3 +1,4 @@
+import { disposeFeatures, features, loadFeatures, mountFeatures } from "./js/features.js";
 import { initAgent } from "./js/agent.js";
 import { initAgentActivity, refreshAgentActivity } from "./js/agent-activity.js";
 import { config, selectAgent, tabSelection } from "./js/access.js";
@@ -18,8 +19,8 @@ import {
   threadListTimer
 } from "./js/sync.js";
 import { brandMark } from "./brand.js";
-import { hydrateCodexIcons } from "./codex-icons.js";
-import { connect, disconnect, pendingEdits, reconnect, rpc, setStatus } from "./js/bridge.js";
+import { hydrateIcons } from "./icons.js";
+import { connect, disconnect, pendingEdits, reconnect, setStatus } from "./js/bridge.js";
 import { canSwitchWithAttachments, compactThread, handlePromptInput, handlePromptKeydown, submitPrompt, submitting } from "./js/composer.js";
 import { $, resetAgentState, scrollBottom, state, toast } from "./js/context.js";
 import { openThread } from "./js/history.js";
@@ -28,11 +29,9 @@ import {
   closePermissionMenu,
   renderContextUsage,
   resetAgentModels,
-  setPermissionMode,
   syncModelLabel,
   syncPermissionControl,
-  toggleModelMenu,
-  togglePermissionMenu
+  toggleModelMenu
 } from "./js/models.js";
 import { initTaskNotifications, syncTaskNotifySettings } from "./js/notifications.js";
 import {
@@ -52,20 +51,11 @@ import {
   syncOverlayPanelMode
 } from "./js/panels.js";
 import { syncCompactHint } from "./js/queue.js";
-import { initSideChat } from "./js/side-chat.js";
 import { openVideoLink } from "./js/videos.js";
 import { initMessageRail } from "./js/message-rail.js";
 import {
-  applyActiveReviewPatch,
-  applyingPatch,
-  renderChanges,
-  reviewPreferences,
-  saveReviewPreferences
-} from "./js/review.js";
-import {
   accountUsageRefreshTimer,
   initToolsMenu,
-  loadAccount,
   loadAccountUsage,
   resetAgentSettings,
   scheduleAccountUsageRefresh,
@@ -104,14 +94,6 @@ for (const close of document.querySelectorAll('.tool-dialog [data-dismiss]')) {
 initShortcuts();
 initThreadSearch(openArchives);
 $('#showArchives').onclick = () => openArchives();
-$('#manageUploads').onclick = async () => {
-  if (config.team || !config.capabilities.manageUploads) return;
-  const origin = config;
-  setMobileSidebarOpen(false);
-  const {showUploads} = await import('./js/uploads.js');
-  if (origin === config) showUploads();
-};
-initSideChat();
 initMessageRail();
 initToolsMenu();
 $('#mobileNew').onclick = () => startNewTask();
@@ -128,12 +110,11 @@ const titleLayout = new ResizeObserver(() => {
 });
 titleLayout.observe($('#threadTitle'));
 titleLayout.observe($('#regenerateTitle'));
-hydrateCodexIcons();
+hydrateIcons();
 $('#sidebarBrandMark').innerHTML = brandMark();
 $('#emptyBrandMark').innerHTML = brandMark('empty-brand-mark');
 
 $('#newTab').onclick = () => setSidePanelView('launcher', '新标签页');
-$('#reviewTab').onclick = () => openReviewPanel(state.activeReview);
 $('#utilityTab').onclick = () => setSidePanelView($('#utilityTab').dataset.sidePanelTab, $('#utilityTab').textContent);
 for (const action of document.querySelectorAll('[data-side-panel-action]')) action.onclick = () => action.dataset.sidePanelAction === 'review' ? openReviewPanel() : openUtilityPanel(action.dataset.sidePanelAction);
 $('#browserAddressForm').onsubmit = event => {
@@ -143,36 +124,14 @@ $('#browserAddressForm').onsubmit = event => {
 $('#browserBack').onclick = () => moveBrowserHistory(-1);
 $('#browserForward').onclick = () => moveBrowserHistory(1);
 $('#browserRefresh').onclick = () => browserState.index >= 0 && navigateBrowser(browserState.history[browserState.index], {push: false});
-$('#reviewMode').onclick = () => {
-  reviewPreferences.mode = reviewPreferences.mode === 'unified' ? 'split' : 'unified';
-  saveReviewPreferences();
-  renderChanges()
-};
-$('#reviewWrap').onclick = () => {
-  reviewPreferences.wrap = !reviewPreferences.wrap;
-  saveReviewPreferences();
-  renderChanges()
-};
-$('#reviewExpand').onclick = () => {
-  reviewPreferences.expanded = !reviewPreferences.expanded;
-  saveReviewPreferences();
-  renderChanges()
-};
-$('#reviewPatch').onclick = applyActiveReviewPatch;
 $('#composer').addEventListener('submit', submitPrompt);
 $('#prompt').addEventListener('input', handlePromptInput);
 $('#prompt').addEventListener('keydown', handlePromptKeydown);
 $('#modelButton').addEventListener('click', toggleModelMenu);
-$('#modeButton').onclick = togglePermissionMenu;
-$('#confirmFullAccess').onclick = () => {
-  $('#fullAccessDialog').close();
-  setPermissionMode('full-access');
-};
 $('#newTask').onclick = () => startNewTask();
 $('#composerProjectButton').onclick = toggleWorkspaceMenu;
 $('#chooseNewWorkspace').onclick = openFolderPicker;
 $('#projectlessOption').onclick = useProjectless;
-$('#accountButton').onclick = () => toggleAccountMenu();
 $('#folderGo').onclick = () => loadFolders($('#folderPathInput').value);
 $('#folderPathInput').onkeydown = e => {
   if (e.key === 'Enter') {
@@ -230,17 +189,6 @@ $('#compactContext').onclick = () => {
 };
 initTaskNotifications(visitAgent);
 initAgentActivity(visitAgent);
-$('#accountLogout').onclick = async() => {
-  if (!config.capabilities.account || $('#accountLogout').hidden) return;
-  if (!confirm('确定退出登录吗？')) return;
-  try {
-    await rpc('account/logout');
-    toggleAccountMenu(false);
-    await loadAccount(true)
-  } catch (error) {
-    toast(error.message)
-  }
-};
 let hiddenSince;
 document.addEventListener('visibilitychange', () => {
   clearTimeout(threadListTimer);
@@ -333,7 +281,9 @@ addEventListener('keydown', e => {
 addEventListener('resize', syncOverlayPanelMode);
 
 // 手动切换与通知跳转共用同一个入口，不能丢弃上传中的文件或待收回的草稿。
-function visitAgent(agentId, threadId, workspaceId) {
+let visitRevision = 0;
+async function visitAgent(agentId, threadId, workspaceId) {
+  const revision = ++visitRevision;
   const same = agentId === config.agent.id;
   const entry = config.entrances.find(row => row.id === agentId);
   if (!same && (!entry || (config.team && threadId))) return false;
@@ -348,7 +298,7 @@ function visitAgent(agentId, threadId, workspaceId) {
     scrollBottom();
     return true;
   }
-  if (submitting || pendingEdits || applyingPatch) {
+  if (submitting || pendingEdits || features.review?.applyingPatch) {
     toast('请等当前操作提交完成再切换');
     return false;
   }
@@ -363,6 +313,19 @@ function visitAgent(agentId, threadId, workspaceId) {
     if ($('#sidePanel').getAttribute('aria-modal') === 'true') setSidePanelOpen(false);
     return openThread(threadId, {id:threadId});
   }
+  let next;
+  try {
+    next = await loadFeatures(entry.capabilities);
+  } catch {
+    if (revision === visitRevision) toast('无法加载 ' + entry.name + ' 的界面，请稍后重试');
+    return false;
+  }
+  if (revision !== visitRevision) return false;
+  if ($('dialog[open]') || submitting || pendingEdits || features.review?.applyingPatch) {
+    toast('当前操作尚未完成，请稍后切换');
+    return false;
+  }
+  if (!canSwitchWithAttachments()) return false;
   captureDraft();
   disconnect();
   clearTimeout(threadListTimer);
@@ -371,10 +334,12 @@ function visitAgent(agentId, threadId, workspaceId) {
   resetAgentQuestions();
   resetAgentModels();
   resetAgentSettings();
+  disposeFeatures();
   $('#toast').classList.remove('show');
 
   selectAgent(entry);
   resetAgentState();
+  mountFeatures(next);
   resetAgentPanels();
   restoreAgentThreads();
   if (threadId) setAgentThreadTarget(threadId);
@@ -383,7 +348,20 @@ function visitAgent(agentId, threadId, workspaceId) {
   return true;
 }
 
-function boot() {
+async function boot() {
+  $('#app').inert = true;
+  try {
+    mountFeatures(await loadFeatures(config.capabilities));
+  } catch {
+    const error = '无法加载 ' + config.agent.name + ' 的界面，请刷新重试';
+    setStatus('error', error);
+    $('#connectionMessage').textContent = error;
+    $('#retryConnection').onclick = () => location.reload();
+    $('#connectionNotice').hidden = false;
+    $('#app').inert = false;
+    return;
+  }
+  $('#app').inert = false;
   if (config.team) initTeamGroups(id => visitAgent(config.agent.id, '', id));
   startAgent();
 }

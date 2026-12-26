@@ -3,7 +3,7 @@ import { config } from "./access.js";
 import { $, state } from "./context.js";
 import { rpc } from "./bridge.js";
 import { resizePrompt } from "./sync.js";
-import { setPlanMode, currentComposerCwd, selectSkill } from "./composer.js";
+import { currentComposerCwd, selectSkill } from "./composer.js";
 import { createLatestRequestGate } from "../ui-core.js";
 
 export function customCommands() {
@@ -80,8 +80,9 @@ let skillCache;
 export function workspaceSkills(cwd) {
   if (!config.capabilities.skills) return Promise.resolve([]);
   if (skillCache?.config === config && skillCache.cwd === cwd && skillCache.expires > Date.now()) return skillCache.request;
+  const {nativeCommands} = config.capabilities;
   const request = rpc('host/skills', {cwd}).then(skills => skills.map(skill => {
-    if (state.config.capabilities.nativeCommands) {
+    if (nativeCommands) {
       return {
         ...skill, id:'native:' + skill.name, source:'native', icon:'wrench',
         title:skill.kind === 'skill' ? '技能' : skill.kind === 'prompt' ? '提示词' : '扩展命令',
@@ -145,7 +146,6 @@ export function initShortcuts() {
     setMobileSidebarOpen(false);
     openTemplates();
   };
-  $('#exitPlan').onclick = () => setPlanMode(false);
   document.addEventListener('librarychange', renderTemplates);
   if (config.team) {
     $('#addTemplate').hidden = true;

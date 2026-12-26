@@ -1,5 +1,5 @@
 import { agentStorage, config } from "./access.js";
-import { codexIcon } from "../codex-icons.js";
+import { icon as uiIcon } from "../icons.js";
 import { formatAge, uiError } from "../i18n.js";
 
 const $ = (s) => document.querySelector(s);
@@ -54,10 +54,10 @@ export function resetAgentState() {
 }
 
 const icons = {
-  chevron: codexIcon('chevronRight', 'activity-chevron'),
-  terminal: codexIcon('terminal'),
-  file: codexIcon('file'),
-  check: codexIcon('check'),
+  chevron: uiIcon('chevronRight', 'activity-chevron'),
+  terminal: uiIcon('terminal'),
+  file: uiIcon('file'),
+  check: uiIcon('check'),
 };
 
 export function hasComposerInput() {

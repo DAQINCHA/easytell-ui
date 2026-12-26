@@ -1,0 +1,45 @@
+.side-chat:not([hidden]) { display:flex; flex:1; min-height:0; flex-direction:column; padding:0 14px 14px }
+.side-chat-meta { display:flex; align-items:center; gap:5px; color:var(--app-text-secondary); font-size:12px; padding:10px 0 }
+.side-chat-meta svg { width:14px; height:14px }
+#sideChatLog { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; padding-block:6px; scrollbar-width:thin }
+#sideChatLog:empty, #sideChatLog:not(:empty)+.side-chat-empty { display:none }
+.side-chat-empty { flex:1; display:grid; justify-items:center; align-content:center; gap:6px; text-align:center; color:var(--app-text-secondary) }
+.side-chat-empty strong { color:var(--app-text); font-size:16px; font-weight:560 }
+.side-chat-empty .icon-slot, .side-chat-empty svg { width:28px; height:28px }
+.side-chat-empty .icon-slot { margin-bottom:6px }
+#sideChatLog .user-message-row { max-width:min(88%,100% - 28px); margin-bottom:14px }
+#sideChatLog .user-message { font-size:14px; line-height:1.55 }
+#sideChatLog .message-text { margin:0 0 18px; font-size:14px; line-height:1.65 }
+#sideChatStatus { padding:6px 2px; color:var(--app-text-secondary); overflow-wrap:anywhere }
+#sideChatStatus.error { color:var(--app-danger) }
+#sideChatForm {
+  display:flex; gap:8px; align-items:flex-end; padding:8px; border:1px solid var(--app-border-default);
+  border-radius:20px; background:var(--app-input);
+}
+#sideChatForm:focus-within { border-color:color-mix(in srgb,var(--app-text) 26%,transparent) }
+#sidePrompt {
+  flex:1; min-width:0; min-height:32px; max-height:min(24dvh,180px); resize:none;
+  background:transparent; border:0; outline:0; padding:5px 4px; font:14px/22px var(--ui);
+}
+#sidePrompt::placeholder { color:var(--app-text-tertiary) }
+#sideSend { background:var(--app-text); color:var(--app-main) }
+#sideSend svg { width:16px; height:16px }
+
+@media screen and (max-width:720px), screen and (pointer:coarse) and (max-height:540px) {
+  .keyboard-open .side-chat { overflow-y:auto; overscroll-behavior:contain }
+  .keyboard-open .side-chat-empty { min-height:0; overflow:auto }
+  .keyboard-open #sidePrompt { max-height:min(180px,calc(var(--visible-height) * .24)) }
+  body.side-panel-open.side-chat-open .side-panel {
+    inset:0; width:auto; padding:var(--top-safe) env(safe-area-inset-right) var(--bottom-safe) env(safe-area-inset-left);
+    background:var(--app-main); border:0
+  }
+  .side-chat-open .side-panel-toolbar { flex-basis:52px; height:52px }
+  .side-chat-open .side-panel-tools button, #sideSend { min-width:44px; min-height:44px }
+  .side-chat-open .side-panel-tab { height:44px; min-width:44px }
+  .side-chat-open .side-panel-tabs { overflow-x:auto; scrollbar-width:none }
+  .side-chat-open .side-panel-tab { flex-shrink:0 }
+  .side-chat:not([hidden]) { padding:0 12px 10px }
+  #sideChatLog .message-text, #sideChatLog .user-message { font-size:16px }
+  #sidePrompt { min-height:44px; font-size:16px; padding:11px 7px }
+  #sideChatForm { padding:5px; border-radius:26px }
+}

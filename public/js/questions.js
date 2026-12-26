@@ -1,5 +1,4 @@
-import { agentStorage } from "./access.js";
-import { codexIcon } from "../codex-icons.js";
+import { icon as uiIcon } from "../icons.js";
 import { questionAnswerText, questionReplies, renderQuestionSummary } from "../rendering.js";
 import { $, state, toast } from "./context.js";
 import { sendQuestionAnswer } from "./composer.js";
@@ -15,7 +14,7 @@ export function questionForm(questions, submit, showError = toast) {
   send.type = 'submit';
   send.className = 'question-submit';
   send.setAttribute('aria-label', single ? '发送自定义回答' : '提交全部回答');
-  if (single) send.innerHTML = codexIcon('arrowUp');
+  if (single) send.innerHTML = uiIcon('arrowUp');
   else send.textContent = '提交全部回答';
   let sending = false;
   const fields = questions.map((question, index) => {
@@ -136,50 +135,6 @@ export function showQuestionReplies(items, previous) {
   }
 }
 
-// 计划模式的回答通过工具提交，不会形成一条用户消息。只在当前浏览器留存非保密内容。
-const planKey = threadId => 'easy-baton-plan-answers:' + threadId;
-
-function planAnswers(threadId) {
-  try {
-    const entries = JSON.parse(agentStorage.getItem(planKey(threadId)));
-    if (Array.isArray(entries)) return entries;
-  } catch {}
-  return [];
-}
-
-export function showPlanAnswers(turnId, entries = planAnswers(state.active?.id)) {
-  const stream = state.turns.get(turnId)?.querySelector('.turn-event-stream');
-  if (!stream) return;
-  for (const entry of entries) {
-    if (entry.turnId !== turnId || stream.querySelector(`[data-plan-answer="${CSS.escape(entry.id)}"]`)) continue;
-    const row = document.createElement('div');
-    row.dataset.planAnswer = entry.id;
-    showQuestionRecord(row, entry.questions, entry.values);
-    stream.append(row);
-  }
-}
-
-export function savePlanAnswer({id, params}, values) {
-  const {threadId, turnId, itemId, questions} = params;
-  if (!threadId || !turnId) return;
-  const entries = planAnswers(threadId);
-  entries.push({
-    id:String(itemId ?? id), turnId,
-    questions:questions.map(q => q.isSecret ? {title:q.title || q.question, isSecret:true} : q),
-    values:values.map((value, index) => questions[index].isSecret ? null : value)
-  });
-  if (threadId === state.active?.id) showPlanAnswers(turnId, entries);
-  try {
-    agentStorage.setItem(planKey(threadId), JSON.stringify(entries));
-  } catch {
-    toast('回答已提交，浏览器无法保存这条计划问答。');
-  }
-}
-
-export function deletePlanAnswers(threadId) {
-  try { agentStorage.removeItem(planKey(threadId)) } catch {}
-}
-
 function finishQuestion(threadId, id) {
   const pending = pendingQuestions.get(threadId);
   if (!pending?.delete(id)) return;
@@ -247,7 +202,7 @@ export function receiveQuestionItem(item, turnId, threadId = state.active?.id, n
   dismiss.className = 'question-dismiss';
   dismiss.title = '暂不回答';
   dismiss.setAttribute('aria-label', dismiss.title);
-  dismiss.innerHTML = codexIcon('x');
+  dismiss.innerHTML = uiIcon('x');
   dismiss.onclick = () => {
     state.liveQuestions.delete(item.id);
     finishQuestion(threadId, item.id);

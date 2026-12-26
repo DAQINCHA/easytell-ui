@@ -1,12 +1,11 @@
 import { $, state, toast } from "./context.js";
-import { codexIcon } from "../codex-icons.js";
+import { icon } from "../icons.js";
+import { features } from "./features.js";
 import { rpc } from "./bridge.js";
 import { openThread, openBranch } from "./history.js";
 import { archiveThread, deleteThread, titleOf, updateThreadName } from "./threads.js";
 import { activeTurnId, resizePrompt } from "./sync.js";
-import { canSwitchWithAttachments, renderContextTray, sendDraft, retryNativeTurn, queueAttachmentUploads } from "./composer.js";
-import { currentQueue } from "./queue.js";
-import { appendWithdrawnDraft } from "./drafts.js";
+import { canSwitchWithAttachments, renderContextTray, sendDraft } from "./composer.js";
 import { buildUserInput, showMessageAttachments } from "./attachments.js";
 import { moveToFolder } from "./team-groups.js";
 
@@ -34,12 +33,16 @@ function family(threadId) {
 
 function renameSession(thread) {
   const dialog = $('#renameDialog'), input = $('#sessionName'), error = $('#renameError');
+  const origin = state, form = $('#renameForm');
   const save = $('#renameForm button[type=submit]');
   const {id} = thread;
   input.value = thread.name || titleOf(thread);
   error.textContent = '';
-  $('#renameForm').onsubmit = async event => {
+  save.disabled = false;
+  form.onsubmit = async function rename(event) {
     event.preventDefault();
+    const current = () => origin === state && dialog.open && form.onsubmit === rename;
+    if (!current()) return;
     const name = input.value.trim();
     if (!name) {
       error.textContent = '请输入会话名称';
@@ -48,20 +51,24 @@ function renameSession(thread) {
     save.disabled = true;
     try {
       await rpc('thread/name/set', {threadId:id, name});
+      if (!current()) return;
       updateThreadName(id, name);
       dialog.close();
-    } catch (e) { error.textContent = e.message }
-    finally { save.disabled = false }
+    } catch (e) { if (current()) error.textContent = e.message }
+    finally { if (current()) save.disabled = false }
+  };
+  dialog.onclose = () => {
+    if (!dialog.open) form.onsubmit = dialog.onclose = null;
   };
   dialog.showModal();
   input.select();
 }
 
-async function showVersions(id, versions) {
+function showVersions(id, versions) {
   const dialog = $('#sessionHistoryDialog');
   const list = $('#sessionVersions');
   const tree = $('#nativeBranches');
-  tree.hidden = !state.config.capabilities.nativeTree;
+  tree.hidden = !features.nativeTree;
   tree.replaceChildren();
   list.hidden = versions.length < 2;
   list.replaceChildren();
@@ -73,53 +80,22 @@ async function showVersions(id, versions) {
     button.onclick = () => { dialog.close(); openThread(version.id) };
     list.append(button);
   }
+  dialog.onclose = () => {
+    if (dialog.open) return;
+    tree.replaceChildren();
+    list.replaceChildren();
+    dialog.onclose = null;
+  };
   dialog.showModal();
-  if (tree.hidden) return;
-  const note = document.createElement('p');
-  note.textContent = '正在读取会话树…';
-  tree.append(note);
-  const current = () => dialog.open && note.parentElement === tree;
-  try {
-    const {branches, revision} = await rpc('host/thread/tree', {threadId:id});
-    if (!current()) return;
-    note.textContent = branches.length > 1 ? '选择一个版本继续，已有的回复都会保留。' : '当前只有一个版本。编辑或重新生成后，可以在这里切换。';
-    for (const [index, branch] of branches.entries()) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      const label = document.createElement('strong'), text = document.createElement('span');
-      label.textContent = ['版本 ' + (index + 1), branch.current && '当前', branch.question || '图片消息'].filter(Boolean).join(' · ');
-      text.textContent = branch.answer || '（没有文字回复）';
-      button.append(label, text);
-      button.disabled = branch.current;
-      button.onclick = async () => {
-        if (!canSwitchWithAttachments(note)) return;
-        const choices = tree.querySelectorAll('button:enabled');
-        choices.forEach(choice => choice.disabled = true);
-        try {
-          await rpc('host/thread/navigate', {threadId:id, target:branch.id, revision});
-          if (!current()) return;
-          dialog.close();
-          await openThread(id);
-        } catch (error) {
-          if (current()) note.textContent = error.message;
-        } finally { choices.forEach(choice => choice.disabled = false) }
-      };
-      tree.append(button);
-    }
-    if (versions.length > 1) {
-      const title = document.createElement('h3');
-      title.textContent = '另开的会话';
-      tree.append(title);
-    }
-  } catch (error) { if (current()) note.textContent = error.message }
+  void features.nativeTree?.showBranches(dialog, tree, id, versions.length > 1);
 }
 
 export function sessionOptions(thread, trigger) {
   const {id} = thread;
   const versions = state.config.capabilities.fork ? family(id) : [];
   const pinned = state.library.pins.includes(id);
-  $('#pinSession').innerHTML = pinned ? codexIcon('pinOff') + '取消置顶' : codexIcon('pin') + '置顶';
-  $('#showVersions').hidden = versions.length < 2 && !state.config.capabilities.nativeTree;
+  $('#pinSession').innerHTML = pinned ? icon('pinOff') + '取消置顶' : icon('pin') + '置顶';
+  $('#showVersions').hidden = versions.length < 2 && !features.nativeTree;
   showSidebarMenu(trigger, async action => {
     switch (action) {
       case 'pinSession':
@@ -163,7 +139,11 @@ export function showSidebarMenu(trigger, onAction) {
   };
   const rect = trigger.getBoundingClientRect();
   trigger.setAttribute('aria-expanded', 'true');
-  dialog.onclose = () => trigger.setAttribute('aria-expanded', 'false');
+  dialog.onclose = () => {
+    if (dialog.open) return;
+    trigger.setAttribute('aria-expanded', 'false');
+    dialog.onclick = dialog.onkeydown = dialog.onclose = null;
+  };
   dialog.showModal();
   const below = rect.bottom + 4;
   const top = below + dialog.offsetHeight <= innerHeight - 8 ? below : rect.top - dialog.offsetHeight - 4;
@@ -171,18 +151,9 @@ export function showSidebarMenu(trigger, onAction) {
   dialog.style.left = Math.max(8, Math.min(rect.left, innerWidth - dialog.offsetWidth - 8)) + 'px';
 }
 
-// 终端会话里可能只有内嵌图片。复用输入框的上传流程，保证切走后还能找回草稿。
-function branchImages(attachments) {
-  return attachments.filter(part => part.type === 'image').map(({url}, index) => {
-    const image = /^data:image\/(png|jpeg|gif|webp);base64,(.+)$/i.exec(url);
-    if (!image) throw new Error('无法读取历史图片，请重新上传');
-    const bytes = Uint8Array.from(atob(image[2]), c => c.charCodeAt(0));
-    return new File([bytes], '图片-' + (index + 1) + '.' + image[1], {type:'image/' + image[1]});
-  });
-}
-
 export function historyActions(el, turnId, user, itemId) {
-  const {fork, nativeTree:native} = state.config.capabilities;
+  const origin = state, {fork} = state.config.capabilities;
+  const native = features.nativeTree;
   if (!fork && !native) return;
   let trigger = el.querySelector('.history-actions');
   if (!trigger) {
@@ -193,6 +164,7 @@ export function historyActions(el, turnId, user, itemId) {
     el.append(trigger);
   }
   trigger.onclick = () => {
+    if (origin !== state) return;
     const threadId = state.active?.id;
     if (!threadId || activeTurnId()) return toast('请先等待当前任务完成');
     const dialog = $('#versionDialog');
@@ -203,52 +175,47 @@ export function historyActions(el, turnId, user, itemId) {
     const hint = $('#versionHint');
     dialog.querySelector('[data-fork="before"]').hidden = !native || !fork;
     dialog.querySelector('[data-fork="branch"]').hidden = !fork;
-    const tree = native ? rpc('host/thread/tree', {threadId}).catch(error => ({error})) : null;
-    const entry = state.active.turns?.find(t => t.id === turnId)?.nativeEntryId;
-    hint.textContent = native
-      ? (fork ? '提问前分支会把上面的内容带入新会话，不自动发送。回复后分支会保留这轮回答。' : '') +
-        '编辑并发送和重新生成会保留旧版本，已修改的文件不会回滚。'
-      : '保留原会话。重试使用原消息，编辑使用上面的文字。' +
-        (state.planMode ? '当前为只读计划模式。' : '将按当前模型和权限执行。');
-    for (const button of dialog.querySelectorAll('[data-fork]')) {
+    const version = native?.prepareVersion(threadId, turnId, itemId, fork);
+    hint.textContent = version?.hint ?? ('保留原会话。重试使用原消息，编辑使用上面的文字。' +
+      (state.planMode ? '当前为只读计划模式。' : '将按当前模型和权限执行。'));
+    const buttons = dialog.querySelectorAll('[data-fork]');
+    dialog.onclose = () => {
+      if (dialog.open) return;
+      buttons.forEach(button => button.onclick = null);
+      dialog.onclose = null;
+    };
+    for (const button of buttons) {
       button.disabled = false;
       button.onclick = async function submitVersion() {
-        if (button.hidden || !canSwitchWithAttachments(hint)) return;
+        // 对话框可能已关闭又打开，旧请求不能继续操作新窗口或切换后的入口。
+        const current = () => origin === state && dialog.open && state.active?.id === threadId && button.onclick === submitVersion;
+        if (!current() || button.hidden || !canSwitchWithAttachments(hint)) return;
         const kind = button.dataset.fork;
-        const before = native && kind === 'before';
+        const before = kind === 'before';
         const prompt = kind === 'edit' || before ? field.value.trim() : text;
         if (kind !== 'branch' && !before && !prompt.trim() && !files.length && !attachments.some(part => /image/i.test(part.type))) {
           hint.textContent = '请输入消息。';
           return;
         }
-        dialog.querySelectorAll('[data-fork]').forEach(node => node.disabled = true);
+        buttons.forEach(node => node.disabled = true);
         try {
-          if (native && (currentQueue()?.compacting || currentQueue()?.items.length)) throw new Error('请等待当前任务和队列结束');
-          if (native && !before && kind !== 'branch') {
-            const {revision, entries, error} = await tree;
-            if (error) throw error;
-            if (!dialog.open || threadId !== state.active?.id || button.onclick !== submitVersion) return;
-            const index = Number(itemId?.match(/-u(\d+)$/)?.[1]);
-            const target = entries?.[index] || entry;
-            if (!target || (entry && target !== entry)) throw new Error('原消息位置已变化，请重新打开会话');
-            await retryNativeTurn({target, revision}, [...buildUserInput(prompt, files), ...attachments]);
-            if (!dialog.open || threadId !== state.active?.id) return;
+          version?.checkQueue();
+          const input = () => [...buildUserInput(prompt, files), ...attachments];
+          if (version && !before && kind !== 'branch') {
+            await version.retry(input(), current);
+            if (!current()) return;
             dialog.close();
             await openThread(threadId);
             return;
           }
-          const images = before ? branchImages(attachments) : [];
+          const fillDraft = before ? version.prepareDraft(input()) : null;
           // edit 按提问前的位置复制历史，发送由客户端单独控制。
           const {thread} = await rpc('host/thread/fork', {threadId, turnId, kind:before ? 'edit' : kind, model:state.selectedModel});
-          if (!dialog.open || state.active?.id !== threadId || button.onclick !== submitVersion) return;
+          if (!current()) return;
           dialog.close();
           openBranch(thread);
-          if (before) {
-            appendWithdrawnDraft(thread.id, null, [...buildUserInput(prompt, files), ...attachments]);
-            renderContextTray();
-            resizePrompt();
-            queueAttachmentUploads(images);
-            $('#prompt').focus();
+          if (fillDraft) {
+            fillDraft(thread.id);
           } else if (kind !== 'branch') {
             $('#prompt').value = prompt;
             state.composerMentions.push(...files);
@@ -259,8 +226,9 @@ export function historyActions(el, turnId, user, itemId) {
             $('#prompt').focus();
           }
         } catch (error) {
+          if (!current()) return;
           hint.textContent = error.message;
-          dialog.querySelectorAll('[data-fork]').forEach(node => node.disabled = false);
+          buttons.forEach(node => node.disabled = false);
         }
       };
     }

@@ -1,6 +1,6 @@
 import { agentFetch, agentKey, agentStorage, tabSelection } from "./access.js";
 import { resolveComposerPlaceholder } from "../ui-core.js";
-import { codexIcon } from "../codex-icons.js";
+import { icon as uiIcon } from "../icons.js";
 import { beginPending } from "../ui-motion.js";
 import { $, escapeHtml, state } from "./context.js";
 import { loadPermissionProfiles } from "./models.js";
@@ -54,7 +54,7 @@ function renderFavorites() {
     remove.type = 'button';
     remove.title = '取消收藏 ' + path;
     remove.setAttribute('aria-label', remove.title);
-    remove.innerHTML = codexIcon('x');
+    remove.innerHTML = uiIcon('x');
     remove.onclick = () => saveFavorite(path, false);
     item.append(open, remove);
     list.append(item);
@@ -142,7 +142,7 @@ async function loadFolders(path = folderBrowse.path) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'folder-item';
-      b.innerHTML = `${codexIcon('folderOpen')}<span>${escapeHtml(folder.name)}</span>`;
+      b.innerHTML = `${uiIcon('folderOpen')}<span>${escapeHtml(folder.name)}</span>`;
       b.onclick = () => {
         if (folderBrowse.selected === folder.path) return loadFolders(folder.path);
         $('#folderPathInput').value = data.path;
@@ -189,7 +189,7 @@ export function toggleWorkspaceMenu() {
     button.setAttribute('aria-checked', String(!!current));
     button.title = shortPath(cwd);
     const path = counts.get(name) > 1 ? `<small>${escapeHtml(button.title)}</small>` : '';
-    button.innerHTML = `${codexIcon('folderOpen')}<span>${escapeHtml(name)}${path}</span>${current ? codexIcon('check') : ''}`;
+    button.innerHTML = `${uiIcon('folderOpen')}<span>${escapeHtml(name)}${path}</span>${current ? uiIcon('check') : ''}`;
     button.onclick = () => {
       closeWorkspaceMenu();
       if (!current) startNewTask({cwd});

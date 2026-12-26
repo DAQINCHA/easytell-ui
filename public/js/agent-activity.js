@@ -1,6 +1,6 @@
 import { config } from './access.js';
 import { $, state } from './context.js';
-import { codexIcon } from '../codex-icons.js';
+import { icon as uiIcon } from '../icons.js';
 
 // The feed survives switching the foreground conversation. It contains no
 // message bodies, approval arguments, model choices or drafts.
@@ -151,7 +151,7 @@ function renderList(agents) {
     if (labels) agent.querySelector('small').textContent = labels.join(' · ');
     if (entry.id === config.agent.id) {
       agent.setAttribute('aria-current', 'true');
-      agent.querySelector('strong').insertAdjacentHTML('afterend', codexIcon('check'));
+      agent.querySelector('strong').insertAdjacentHTML('afterend', uiIcon('check'));
     }
     bar.append(agent);
     if (config.team) {
@@ -178,7 +178,7 @@ function renderList(agents) {
       for (const [id, label] of rows) {
         const button = link(id);
         button.className = 'agent-job';
-        button.innerHTML = '<span></span><small></small>' + codexIcon('chevronRight');
+        button.innerHTML = '<span></span><small></small>' + uiIcon('chevronRight');
         const title = button.querySelector('span');
         title.textContent = '查看对话';
         button.querySelector('small').textContent = label;

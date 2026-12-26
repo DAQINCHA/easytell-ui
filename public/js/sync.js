@@ -1,5 +1,5 @@
 import { renderQueue } from "./queue.js";
-import { codexIcon } from "../codex-icons.js";
+import { icon as uiIcon } from "../icons.js";
 import { createLatestRequestGate } from "../ui-core.js";
 import { rpc } from "./bridge.js";
 import { syncAttachmentUploadControls } from "./composer.js";
@@ -170,7 +170,7 @@ function syncComposerSubmitState() {
   button.dataset.submitMode = mode;
   button.classList.toggle('stop', mode === 'stop');
   button.classList.toggle('steer', mode === 'queue');
-  button.innerHTML = codexIcon(mode === 'stop' ? 'square' : 'arrowUp');
+  button.innerHTML = uiIcon(mode === 'stop' ? 'square' : 'arrowUp');
   button.title = label;
   button.setAttribute('aria-label', label);
   syncAttachmentUploadControls()
