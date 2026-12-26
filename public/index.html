@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+__STARTUP__
+<meta name="theme-color" content="#ffffff">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Easy Baton">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/skins.css">
+<script>
+  const root = document.documentElement;
+  const mobile = matchMedia('(max-width: 720px), (pointer: coarse)');
+  const dark = matchMedia('(prefers-color-scheme: dark)');
+  root.classList.toggle('sidebar-collapsed', localStorage.getItem('easy-baton-sidebar-collapsed') === 'true');
+  function applyAppearance() {
+    root.dataset.skin = localStorage.getItem('baton-skin') || 'gray';
+    root.classList.toggle('mobile-device', mobile.matches || navigator.maxTouchPoints > 0);
+    const theme = localStorage.getItem('webui-theme');
+    const night = theme === 'dark' || (theme !== 'light' && dark.matches);
+    root.dataset.theme = night ? 'dark' : 'light';
+    const color = getComputedStyle(root).getPropertyValue('--app-main').trim();
+    document.querySelector('meta[name="theme-color"]').content = color || (night ? '#181818' : '#ffffff');
+  }
+  applyAppearance();
+  dark.addEventListener('change', applyAppearance);
+  mobile.addEventListener('change', () => {
+    applyAppearance();
+    dispatchEvent(new Event('easy-baton:layout-change'));
+  });
+</script>
+<title>Easy Baton · __AGENT__</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+
+<script src="__ENTRY__" type="module"></script>
+</head>
+<body>
+<div id="teamNotice" role="status" hidden></div>
+<section class="password-gate" id="passwordGate" aria-label="Easy Baton 登录" hidden>
+  <form class="password-login" id="passwordLoginForm">
+    <span id="passwordBrandMark"></span>
+    <div class="login-identity">Easy Baton · __AGENT__</div>
+    <h1 id="passwordTitle">登录</h1>
+    <label class="sr-only" for="passwordInput">密码</label>
+    <input id="passwordInput" type="password" placeholder="密码" autocomplete="current-password" required>
+    <label class="sr-only" for="passwordConfirmInput">确认密码</label>
+    <input id="passwordConfirmInput" type="password" placeholder="确认密码" autocomplete="new-password" required hidden>
+    <div class="password-error" id="passwordError" role="alert" hidden></div>
+    <button id="passwordLoginButton" type="submit">登录</button>
+  </form>
+</section>
+<div id="app" class="app-shell">
+  <header class="topbar">
+    <div class="window-brand">
+      <div class="sidebar-product">
+        <span id="sidebarBrandMark" aria-hidden="true"></span>
+        <strong>Easy Baton</strong>
+        <button type="button" id="cliVersionBadge" hidden></button>
+      </div>
+      <button class="sidebar-toolbar-button" id="sidebarSearchButton" type="button" title="搜索" aria-label="搜索对话" aria-expanded="false" aria-controls="sidebarSearchPanel"><span class="icon-slot" data-icon="search"></span></button>
+      <button class="icon-button" id="toggleSidebar" type="button" title="切换左侧栏" aria-label="切换左侧栏" aria-expanded="false" aria-controls="sidebar"><span class="icon-slot" data-icon="panelLeft"></span></button>
+    </div>
+    <div class="thread-heading">
+      <span id="threadTitle" aria-live="polite">新任务</span>
+      <button class="icon-button" id="regenerateTitle" type="button" title="重新生成标题" aria-label="重新生成标题" hidden><span class="icon-slot" data-icon="sparkles"></span></button>
+      <span id="threadReadHint" class="read-hint" role="status" hidden><span class="sr-only">正在加载对话…</span></span>
+    </div>
+    <div class="top-actions">
+      <label id="agentPicker" class="agent-picker">
+        <span class="agent-light" aria-hidden="true"></span><span id="agentLabel">__AGENT__</span>
+        <span class="icon-slot" data-icon="chevronDown"></span>
+        <select id="agentSelect" aria-label="切换 Agent"></select>
+      </label>
+      <button class="icon-button" id="mobileNew" type="button" aria-label="新会话"><span class="icon-slot" data-icon="plus"></span></button>
+      <span id="bridgeStatus" class="bridge-status" role="status"></span>
+      <button class="icon-button" id="toggleSidePanel" title="切换右侧面板" aria-controls="sidePanel" aria-expanded="false" aria-pressed="false"><span class="icon-slot" data-icon="panelRight"></span></button>
+    </div>
+  </header>
+
+  <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-search-panel" id="sidebarSearchPanel" hidden>
+      <label class="sidebar-search-field"><span class="icon-slot" data-icon="search"></span><input id="threadSearch" type="search" maxlength="256" autocomplete="off" placeholder="搜标题、正文和归档" aria-label="搜索历史对话和归档" aria-controls="threadSearchResults"></label>
+      <button class="sidebar-search-close" id="sidebarSearchClose" type="button" title="关闭搜索" aria-label="关闭搜索"><span class="icon-slot" data-icon="x"></span></button>
+    </div>
+    <section id="threadSearchResults" aria-label="搜索结果" hidden>
+      <div id="searchMatches"></div>
+      <div id="searchStatus" role="status"></div>
+      <button type="button" id="searchMore" hidden>加载更多</button>
+    </section>
+    <div class="sidebar-top">
+      <button class="sidebar-row new-task" id="newTask" aria-keyshortcuts="Meta+K Control+K"><span class="icon-slot" data-icon="newChat"></span><span>新对话</span><kbd>⌘K</kbd></button>
+      <button class="sidebar-row new-task" id="newGroup" type="button" title="新建文件夹" aria-label="新建文件夹" hidden>
+        <span class="icon-slot" data-icon="folderPlus"></span>
+        <span class="icon-slot" data-icon="folderOpen"></span><span>新建文件夹</span>
+      </button>
+    </div>
+    <div class="sidebar-scroll">
+      <span id="projectName" hidden>easy-baton</span><span id="projectPath" hidden>~/projects/easy-baton</span>
+      <div class="thread-list" id="threadList"><div class="list-state startup-pending">正在连接 __AGENT__…</div></div>
+    </div>
+    <div class="sidebar-footer">
+      <div class="account-menu" id="accountMenu" hidden>
+        <div class="account-menu-identity"><span class="account-avatar account-menu-avatar" id="accountMenuAvatar"></span><span><strong id="accountMenuName">Codex</strong><small id="accountMenuSubtitle"></small></span></div>
+        <div class="account-menu-separator"></div>
+        <div class="account-menu-status"><span class="status-dot" id="statusDot"></span><span id="statusText">正在连接</span></div>
+        <button type="button" class="account-menu-row" id="accountLogout" hidden><span class="icon-slot" data-icon="logOut"></span><span>退出登录</span></button>
+      </div>
+      <div class="sidebar-footer-row">
+        <button type="button" class="sidebar-tool" id="toolsButton" aria-label="工具与设置" title="工具与设置" aria-expanded="false" aria-controls="toolsMenu">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>
+        </button>
+        <div class="account-menu tools-menu" id="toolsMenu" role="group" aria-label="工具与设置" hidden>
+          <button type="button" class="tool-row" id="showArchives" aria-haspopup="dialog" aria-controls="archiveDialog">
+            <span class="icon-slot" data-icon="archive"></span>已归档
+            <span class="tool-value" id="archiveCount">—</span>
+          </button>
+          <button type="button" class="tool-row" id="manageTasks" aria-haspopup="dialog" aria-controls="taskDialog">
+            <span class="icon-slot" data-icon="list"></span>任务模板
+            <span class="tool-value" id="templateCount">—</span>
+          </button>
+          <button type="button" class="tool-row" id="manageTeam" aria-haspopup="dialog" aria-controls="teamDialog" hidden>
+            <span class="icon-slot" data-icon="globe"></span>团队管理
+          </button>
+          <div class="tool-picker">
+            <button type="button" class="tool-row" id="taskNotifications" aria-expanded="false" aria-controls="notificationOptions">
+              <span class="icon-slot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a7 7 0 0 1 14 0v3l2 4H3l2-4zM10 20a2.6 2.6 0 0 0 4 0"/><path class="bell-off" d="m3 3 18 18"/></svg></span>任务通知
+              <span class="tool-value" id="notifyState"></span><span class="icon-slot" data-icon="chevronRight"></span>
+            </button>
+            <div class="tool-options" id="notificationOptions" role="group" aria-label="任务通知" hidden>
+              <div class="notification-setting">
+                <label for="notifyBanner">页内横幅<small>待审批、待回答、任务完成或失败时显示，点击查看会话</small></label>
+                <input id="notifyBanner" type="checkbox" role="switch">
+              </div>
+              <div class="notification-setting">
+                <label for="notifySound">提示音<small id="notifySoundHint">完成和失败的声音不同</small></label>
+                <button type="button" id="previewSound">试听</button>
+                <input id="notifySound" type="checkbox" role="switch">
+              </div>
+              <div class="notification-setting">
+                <label for="notifySystem">系统通知<small id="notifySystemHint"></small></label>
+                <input id="notifySystem" type="checkbox" role="switch">
+              </div>
+              <p id="notifyStatus" role="status"></p>
+            </div>
+          </div>
+          <div class="tool-picker">
+            <button type="button" class="tool-row" id="cycleTheme" aria-expanded="false" aria-controls="themeOptions">
+              <span class="icon-slot" id="themeIcon"></span>外观
+              <span class="tool-value" id="themeLabel"></span><span class="icon-slot" data-icon="chevronRight"></span>
+            </button>
+            <div class="tool-options" id="themeOptions" role="group" aria-label="外观" hidden></div>
+          </div>
+          <div class="tool-picker">
+            <button type="button" class="tool-row" id="pickSkin" aria-expanded="false" aria-controls="skinOptions">
+              <span class="icon-slot"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M5.6 18.4 9.2 15.1M15 9l3.4-3.4"/></svg></span>皮肤
+              <span class="tool-value" id="skinLabel"></span><span class="icon-slot" data-icon="chevronRight"></span>
+            </button>
+            <div class="tool-options" id="skinOptions" role="group" aria-label="皮肤" hidden></div>
+          </div>
+          <div class="account-menu-separator"></div>
+          <button type="button" class="tool-row" id="sidebarUsage" aria-haspopup="dialog" aria-controls="usageDialog">
+            <span class="icon-slot" data-icon="info"></span><span id="usageLabel">剩余额度</span>
+            <span class="tool-value">详情</span><span class="icon-slot" data-icon="chevronRight"></span>
+          </button>
+          <div id="sidebarUsageDetails" aria-live="polite"></div>
+          <div id="cliVersionInfo" hidden>
+            <div class="account-menu-separator"></div>
+            <button type="button" class="tool-row tool-version" id="copyCliVersion" title="复制版本号">
+              __AGENT__ CLI<span id="cliVersion"></span>
+            </button>
+          </div>
+        </div>
+        <button type="button" id="teamWorkspace" aria-haspopup="menu" aria-expanded="false" aria-controls="teamWorkspaceMenu" title="同一工作区的团队成员可查看和编辑全部对话" hidden>
+          团队空间<span class="icon-slot" data-icon="chevronDown"></span>
+        </button>
+        <div class="account-menu tools-menu" id="teamWorkspaceMenu" role="menu" aria-label="切换团队工作区" hidden></div>
+        <button class="account-button" id="accountButton" type="button" aria-expanded="false" aria-controls="accountMenu" aria-label="账号信息" title="账号信息" hidden>
+          <span class="account-avatar" id="accountAvatar"></span>
+        </button>
+      </div>
+    </div>
+  </aside>
+  <div class="panel-resizer" data-resize-panel="left" role="separator" aria-orientation="vertical" aria-label="左侧栏宽度" aria-controls="sidebar" tabindex="0" title="拖动调整左侧栏宽度，双击恢复默认"></div>
+  <main class="conversation-shell">
+    <div class="conversation-viewport">
+      <nav class="message-rail" id="messageRail" aria-label="跳转到我的消息" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" hidden>
+        <div class="rail-ticks"></div>
+        <div class="rail-tip" aria-hidden="true" hidden></div>
+      </nav>
+      <section class="conversation" id="conversation">
+        <div class="empty-state" id="emptyState">
+          <span id="emptyBrandMark"></span>
+          <h1>我能帮你做些什么？</h1>
+        </div>
+      </section>
+    </div>
+    <div class="composer-dock">
+      <section id="queuePanel" aria-label="待发送消息" hidden></section>
+      <section id="questionDeck" aria-label="待回答问题" aria-live="polite"></section>
+      <form class="composer" id="composer">
+        <div class="composer-autocomplete" id="composerAutocomplete" role="listbox" aria-label="输入建议" hidden></div>
+        <div class="composer-context-tray" id="composerContextTray" aria-label="已附加的上下文" hidden></div>
+        <div id="taskState" hidden>
+          <button type="button" id="exitPlan" hidden>只读计划 ×</button>
+          <span id="pendingAction"></span>
+          <button type="button" id="insertNow" hidden>立即插入</button>
+        </div>
+        <textarea id="prompt" rows="1" placeholder="交给 __AGENT__ 处理" aria-label="任务输入"></textarea>
+        <div class="composer-footer">
+          <div class="composer-left">
+            <input type="file" id="composerFileInput" multiple hidden>
+            <button type="button" class="composer-circle-button add-control" data-composer-control="add" title="附加文件" aria-label="附加文件"><span class="icon-slot" data-icon="plus"></span></button>
+            <div class="workspace-picker" id="workspacePicker">
+              <button type="button" class="composer-text-button composer-project-control" id="composerProjectButton" data-composer-control="project" aria-label="切换工作区" aria-haspopup="menu" aria-expanded="false" aria-controls="workspaceMenu"><span class="icon-slot" data-icon="folderOpen"></span><span id="composerProjectLabel">easy-baton</span><span class="icon-slot chevron" data-icon="chevronDown"></span></button>
+              <div class="workspace-menu" id="workspaceMenu" role="menu" aria-label="切换工作区" hidden>
+                <div id="workspaceOptions" role="group" aria-label="已有工作区"></div>
+                <button type="button" id="chooseNewWorkspace" role="menuitem" aria-haspopup="dialog" aria-controls="folderDialog"><span class="icon-slot" data-icon="plus"></span>选择新工作区</button>
+              </div>
+            </div>
+            <div class="permission-picker" id="permissionPicker" data-capability="permissions" data-composer-control="approval">
+              <button type="button" class="composer-text-button approval-control" id="modeButton" title="更改权限" aria-haspopup="menu" aria-expanded="false"><span class="icon-slot" id="modeIcon"></span><span class="control-label">请求审批</span><span class="icon-slot chevron" data-icon="chevronDown"></span></button>
+              <div class="permission-menu" id="permissionMenu" role="menu" aria-label="Codex 的操作应如何审批？" hidden>
+                <div class="permission-options" id="permissionOptions"></div>
+              </div>
+            </div>
+            <div class="model-picker composer-model-control" id="modelPicker" data-composer-control="model">
+              <button type="button" class="composer-text-button model-trigger" id="modelButton" data-codex-intelligence-trigger aria-haspopup="menu" aria-expanded="false"><span id="modelLabel">正在加载模型…</span><span id="effortLabel">中</span><span class="icon-slot chevron" data-icon="chevronDown"></span></button>
+              <div class="model-menu" id="modelMenu" role="menu" hidden></div>
+              <select id="effortSelect" class="sr-only" aria-label="思考强度"><option value="medium">中</option></select>
+            </div>
+          </div>
+          <div class="composer-right">
+            <button type="button" class="context-usage" id="contextUsage" aria-label="上下文用量" aria-haspopup="dialog" aria-controls="usageDialog" hidden>
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                <circle class="context-usage-track" cx="8" cy="8" r="6" pathLength="100"></circle>
+                <circle class="context-usage-progress" cx="8" cy="8" r="6" pathLength="100"></circle>
+              </svg>
+              <span id="contextUsageLabel">—</span>
+            </button>
+            <button class="send-button" id="sendButton" data-composer-control="send" type="submit" title="发送消息" aria-label="发送消息"><span class="icon-slot" data-icon="arrowUp"></span></button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </main>
+
+  <aside class="side-panel" id="sidePanel" hidden>
+    <div class="side-panel-toolbar">
+      <div class="side-panel-tabs" role="tablist" aria-label="任务右侧面板">
+        <button class="side-panel-tab active" id="newTab" type="button" role="tab" aria-selected="true" data-side-panel-tab="launcher">新标签页</button>
+        <button class="side-panel-tab" id="sideChatTab" type="button" role="tab" aria-selected="false" aria-controls="sideChatPanel" data-side-panel-tab="side-chat" hidden>旁聊</button>
+        <button class="side-panel-tab" id="reviewTab" type="button" role="tab" aria-selected="false" data-side-panel-tab="review" hidden>审阅 <span id="changeCount">0</span></button>
+        <button class="side-panel-tab" id="utilityTab" type="button" role="tab" aria-selected="false" data-side-panel-tab="utility" hidden></button>
+      </div>
+      <div class="side-panel-tools">
+        <button class="icon-button small" title="关闭面板" id="closeSidePanel" type="button"><span class="icon-slot" data-icon="x"></span></button>
+      </div>
+    </div>
+    <span class="sr-only" id="sidePanelTitle">新标签页</span>
+    <section class="side-chat" id="sideChatPanel" role="tabpanel" aria-labelledby="sideChatTab" hidden>
+      <div class="side-chat-meta"><span class="icon-slot" data-icon="shield"></span>只读 · 关闭面板后清空</div>
+      <div id="sideChatLog" role="log" aria-label="旁聊消息"></div>
+      <div class="side-chat-empty">
+        <span class="icon-slot" data-icon="sideChat"></span>
+        <strong>想追问什么？</strong>
+        <span>沿用打开时的上下文，主任务会继续运行。</span>
+      </div>
+      <div id="sideChatStatus" role="status"></div>
+      <form id="sideChatForm">
+        <textarea id="sidePrompt" aria-label="旁聊输入" placeholder="在旁聊中提问…" rows="1"></textarea>
+        <button type="submit" class="send-button" id="sideSend" aria-label="发送旁聊消息" disabled><span class="icon-slot" data-icon="arrowUp"></span></button>
+      </form>
+    </section>
+    <section class="side-panel-launcher" id="sidePanelLauncher" role="tabpanel">
+      <div class="side-panel-launcher-list">
+        <button class="side-panel-launcher-action" type="button" data-side-panel-action="side-chat" data-capability="sideChat"><span class="icon-slot" data-icon="sideChat"></span><span>旁聊</span></button>
+        <button class="side-panel-launcher-action" type="button" data-side-panel-action="review" data-capability="review"><span class="icon-slot" data-icon="fileDiff"></span><span>审阅</span></button>
+        <button class="side-panel-launcher-action" type="button" data-side-panel-action="browser"><span class="icon-slot" data-icon="globe"></span><span>浏览器</span></button>
+        <button class="side-panel-launcher-action" type="button" data-side-panel-action="files"><span class="icon-slot" data-icon="folderOpen"></span><span>文件</span></button>
+        <button class="side-panel-launcher-action" type="button" data-side-panel-action="side-task" data-capability="subagents"><span class="icon-slot" data-icon="messageSquare"></span><span>子任务</span></button>
+      </div>
+    </section>
+    <section class="review-panel-content" id="reviewPanelContent" role="tabpanel" hidden>
+      <div id="changesPanel">
+        <div class="change-summary"><span id="changeSummary">暂无更改</span><span class="review-stats" id="reviewStats"></span><button class="icon-button small" title="切换自动换行" id="reviewWrap"><span class="icon-slot" data-icon="wrapText"></span></button><button class="icon-button small" title="折叠所有差异" id="reviewExpand"><span class="icon-slot" data-icon="chevronsUp"></span></button><button class="icon-button small" title="切换到并排差异" id="reviewMode"><span class="icon-slot" data-icon="columns2"></span></button><button class="icon-button small" title="撤销更改" id="reviewPatch"><span class="icon-slot" data-icon="undo"></span></button></div>
+        <div class="change-list" id="changeList"><div class="panel-empty">Codex 所做的更改会显示在这里。</div></div>
+      </div>
+    </section>
+    <section class="side-panel-browser" id="browserPanel" role="tabpanel" hidden aria-label="浏览器">
+      <div class="browser-toolbar">
+        <div class="browser-nav" aria-label="浏览器导航">
+          <button class="icon-button small" id="browserBack" type="button" title="后退" aria-label="后退" disabled><span class="icon-slot" data-icon="chevronLeft"></span></button>
+          <button class="icon-button small" id="browserForward" type="button" title="前进" aria-label="前进" disabled><span class="icon-slot" data-icon="chevronRight"></span></button>
+          <button class="icon-button small" id="browserRefresh" type="button" title="刷新页面" aria-label="刷新页面" disabled><span class="icon-slot" data-icon="refreshCw"></span></button>
+        </div>
+        <form class="browser-address-form" id="browserAddressForm">
+          <span class="icon-slot" data-icon="globe" aria-hidden="true"></span>
+          <label class="sr-only" for="browserUrl">浏览器网址</label>
+          <input id="browserUrl" type="text" inputmode="url" autocomplete="url" spellcheck="false" placeholder="输入网址" aria-describedby="browserStatusText">
+          <button class="browser-go" type="submit" title="打开网址" aria-label="打开网址"><span class="icon-slot" data-icon="arrowUp"></span></button>
+        </form>
+        <a class="icon-button small browser-external" id="browserOpenExternal" title="在新标签页打开" aria-label="在新标签页打开" target="_blank" rel="noopener noreferrer" hidden><span class="icon-slot" data-icon="monitor"></span></a>
+      </div>
+      <div class="browser-status" id="browserStatus" role="status" aria-live="polite">
+        <span class="browser-status-dot" aria-hidden="true"></span><span id="browserStatusText">就绪</span>
+      </div>
+      <div class="browser-frame-shell" id="browserFrameShell">
+        <div class="browser-empty" id="browserEmpty"><span class="icon-slot" data-icon="globe"></span><strong>输入网址开始浏览</strong><span>网页会保留原站点上下文，部分网站不允许嵌入显示。</span></div>
+        <iframe id="browserFrame" title="嵌入式浏览器页面" loading="eager" referrerpolicy="no-referrer-when-downgrade" sandbox="allow-downloads allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-presentation allow-scripts" hidden></iframe>
+        <div class="browser-loading" id="browserLoading" hidden><span class="icon-slot" data-icon="loaderCircle"></span><span>正在加载页面…</span></div>
+      </div>
+      <div class="browser-notice" id="browserNotice" role="alert" hidden>
+        <span class="icon-slot" data-icon="triangleAlert"></span>
+        <div><strong id="browserNoticeTitle">无法嵌入此页面</strong><p id="browserNoticeDescription"></p></div>
+        <a id="browserNoticeExternal" target="_blank" rel="noopener noreferrer" hidden>在外部打开</a>
+      </div>
+    </section>
+    <section class="side-task-panel" id="sideTaskPanel" role="tabpanel" hidden aria-label="子任务">
+      <div class="side-task-list" id="sideTaskList"><div class="side-task-empty">此对话启动的子任务会显示在这里。</div></div>
+    </section>
+    <section class="side-panel-files" id="filesPanel" role="tabpanel" aria-label="文件" hidden>
+      <div class="files-panel-root" id="filesPanelRoot" hidden></div>
+      <div id="filesTree"></div>
+    </section>
+  </aside>
+  <div class="panel-resizer" data-resize-panel="right" role="separator" aria-orientation="vertical" aria-label="右侧栏宽度" aria-controls="sidePanel" tabindex="0" title="拖动调整右侧栏宽度，双击恢复默认"></div>
+</div>
+<div id="taskBanners" aria-live="polite" aria-relevant="additions"></div>
+<dialog class="tool-dialog" id="usageDialog" aria-labelledby="usageTitle">
+  <header><strong id="usageTitle">状态与额度</strong><button type="button" data-dismiss>关闭</button></header>
+  <div id="usageDetails" aria-live="polite"></div>
+  <section id="usageThread" hidden>
+    <dl>
+      <dt>上下文用量</dt><dd id="usageContext"></dd>
+      <dt>会话编号</dt><dd id="usageThreadId"></dd>
+    </dl>
+    <button type="button" id="compactContext" aria-describedby="compactContextHint">
+      <span class="icon-slot" data-icon="compress"></span>压缩上下文
+    </button>
+    <p id="compactContextHint" role="status"></p>
+  </section>
+</dialog>
+<dialog class="tool-dialog" id="skillDialog" aria-labelledby="skillTitle">
+  <header><strong id="skillTitle">技能</strong><button type="button" data-dismiss>关闭</button></header>
+  <section id="skillList"></section>
+</dialog>
+<dialog class="tool-dialog" id="taskDialog" aria-labelledby="taskTitle">
+  <header><strong id="taskTitle">任务模板</strong><button type="button" data-dismiss>关闭</button></header>
+  <div class="tool-row"><h3>模板与快捷命令</h3><button id="addTemplate">新建</button></div>
+  <form id="templateForm" hidden>
+    <input id="templateTitle" placeholder="模板名称" aria-label="模板名称" required maxlength="60">
+    <input id="templateCommand" placeholder="/快捷命令（可选）" aria-label="快捷命令" maxlength="33">
+    <textarea id="templateText" placeholder="填写重复使用的指令" aria-label="模板内容" required maxlength="16000" rows="5"></textarea>
+    <div class="tool-row"><button type="button" id="removeTemplate" class="destructive">删除</button>
+      <button type="button" id="cancelTemplate">取消</button><button type="submit" class="primary">保存</button>
+    </div>
+  </form>
+  <div id="templateList"></div>
+  <p id="taskError" role="alert"></p>
+</dialog>
+<dialog class="tool-dialog" id="teamDialog" aria-labelledby="teamTitle">
+  <header><strong id="teamTitle">团队管理</strong><button type="button" data-dismiss>关闭</button></header>
+  <div id="teamSettings" hidden>
+    <div class="tool-row">
+      <strong id="teamStatus" role="status"></strong>
+      <button type="button" id="toggleTeam"></button>
+    </div>
+    <p id="teamWarning">请只向你信任的团队成员开放访问。他们共用你的 Codex 登录和额度，可以查看和使用你的全部任务模板。选择完全访问权限后，他们还能操作工作区以外的文件。</p>
+    <div id="teamAddresses"></div>
+    <div class="tool-row team-divider">
+      <strong>团队密码</strong><button type="button" id="editTeamPassword" aria-expanded="false" aria-controls="teamPasswordForm">设置密码</button>
+    </div>
+    <form id="teamPasswordForm" hidden>
+      <input id="teamPassword" type="password" autocomplete="new-password" required minlength="12" maxlength="256" placeholder="新密码，至少 12 个字符" aria-label="团队新密码">
+      <input id="teamPasswordAgain" type="password" autocomplete="new-password" required minlength="12" maxlength="256" placeholder="再输入一次" aria-label="确认团队密码">
+      <div class="tool-row"><button type="button" id="cancelTeamPassword">取消</button><button type="submit" class="primary">保存密码</button></div>
+    </form>
+    <div class="tool-row team-divider">
+      <strong>团队工作区</strong><button type="button" id="addTeamWorkspace">＋ 添加工作区</button>
+    </div>
+    <div id="teamWorkspaceList"></div>
+  </div>
+  <p id="teamError" role="alert"></p>
+</dialog>
+<dialog class="tool-dialog" id="labelDialog" aria-labelledby="labelTitle">
+  <header><strong id="labelTitle"></strong><button type="button" data-dismiss>取消</button></header>
+  <form id="labelForm" class="tool-row">
+    <input id="labelInput" required aria-label="名称" autocomplete="off" autofocus>
+    <button type="submit" class="primary">保存</button>
+  </form>
+  <p id="labelError" role="alert"></p>
+</dialog>
+<dialog class="session-actions" id="groupDialog" aria-label="文件夹选项" closedby="any">
+  <div>
+    <button id="defaultGroup"><span class="icon-slot" data-icon="star"></span><span id="defaultGroupLabel"></span></button>
+    <button id="renameGroup"><span class="icon-slot" data-icon="pencil"></span>重命名</button>
+    <button id="groupUp"><span class="icon-slot" data-icon="arrowUp"></span>上移</button>
+    <button id="groupDown"><span class="icon-slot" data-icon="arrowUp"></span>下移</button>
+    <hr>
+    <button id="removeGroup" class="destructive"><span class="icon-slot" data-icon="trash"></span>删除文件夹</button>
+  </div>
+</dialog>
+<dialog class="tool-dialog" id="moveDialog" aria-labelledby="moveTitle">
+  <header><strong id="moveTitle">移至文件夹</strong><button type="button" data-dismiss>取消</button></header>
+  <div id="moveTargets"></div>
+  <button id="moveToNew" type="button">＋ 新建文件夹并移入</button>
+</dialog>
+<dialog class="session-actions" id="sessionDialog" aria-label="会话选项" closedby="any">
+  <div>
+    <button type="button" id="pinSession"><span class="icon-slot" data-icon="pin"></span>置顶</button>
+    <button type="button" id="renameSession"><span class="icon-slot" data-icon="pencil"></span>修改会话名</button>
+    <button type="button" id="moveSession" hidden><span class="icon-slot" data-icon="folderOpen"></span>移至文件夹</button>
+    <button type="button" id="showVersions" hidden><span class="icon-slot" data-icon="gitBranch"></span>历史版本和分支</button>
+    <button type="button" id="archiveSession"><span class="icon-slot" data-icon="archive"></span>归档</button>
+    <hr>
+    <button type="button" id="deleteSession" data-capability="deleteThread" class="destructive"><span class="icon-slot" data-icon="trash"></span>删除</button>
+  </div>
+</dialog>
+<dialog class="tool-dialog" id="renameDialog" aria-label="修改会话名">
+  <header><strong>修改会话名</strong><button type="button" data-dismiss>取消</button></header>
+  <form id="renameForm" class="tool-row">
+    <input id="sessionName" required maxlength="120" aria-label="会话名称" autocomplete="off" autofocus>
+    <button class="primary" type="submit">保存</button>
+  </form>
+  <p id="renameError" role="alert"></p>
+</dialog>
+<dialog class="tool-dialog" id="sessionHistoryDialog" aria-label="历史版本和分支">
+  <header><strong>历史版本和分支</strong><button type="button" data-dismiss>关闭</button></header>
+  <div id="sessionVersions"></div>
+</dialog>
+<dialog class="tool-dialog" id="archiveDialog" aria-labelledby="archiveTitle">
+  <header>
+    <button type="button" id="archiveBack" title="返回已归档列表" aria-label="返回已归档列表" hidden><span class="icon-slot" data-icon="chevronLeft"></span></button>
+    <strong id="archiveTitle">已归档</strong>
+    <button type="button" id="archiveRestore" hidden>恢复</button>
+    <button type="button" data-dismiss>关闭</button>
+  </header>
+  <div id="archiveContent"></div>
+  <p id="archiveError" role="alert"></p>
+</dialog>
+<dialog class="tool-dialog" id="versionDialog" aria-label="重新尝试">
+  <header><strong>从这条消息开始</strong><button type="button" data-dismiss>取消</button></header>
+  <textarea id="editedMessage" rows="6" aria-label="编辑历史消息"></textarea>
+  <p id="versionHint"></p>
+  <div class="tool-row">
+    <button data-fork="branch">在回复后分支</button>
+    <button data-fork="retry">重新生成</button>
+    <button data-fork="edit" class="primary">编辑并发送</button>
+  </div>
+</dialog>
+<dialog class="folder-dialog" id="folderDialog" aria-labelledby="folderTitle">
+  <form method="dialog" class="folder-card">
+    <div class="folder-head">
+      <strong id="folderTitle">选择项目文件夹</strong>
+      <label class="folder-hidden"><input type="checkbox" id="folderShowHidden">显示隐藏目录<span id="folderHiddenCount"></span></label>
+      <button class="icon-button" value="cancel" aria-label="关闭"><span class="icon-slot" data-icon="x"></span></button>
+    </div>
+    <div class="folder-path-row">
+      <input id="folderPathInput" aria-label="文件夹路径" placeholder="可浏览的位置" spellcheck="false" autocomplete="off">
+      <button type="button" class="folder-go" id="folderGo">前往</button>
+    </div>
+    <div class="folder-navigation">
+      <button type="button" id="folderUp" title="上一级文件夹">上级</button>
+      <button type="button" id="folderHome">主目录</button>
+      <button type="button" id="folderMounts" value="/mnt" title="/mnt">挂载点</button>
+      <button type="button" id="projectlessOption" title="不在项目中工作"><span class="icon-slot" data-icon="messageSquare"></span>无项目</button>
+    </div>
+    <nav id="folderFavorites" aria-label="收藏的文件夹" hidden></nav>
+    <details id="removedWorkspaces" hidden>
+      <summary>已移除的工作区</summary>
+      <div id="removedWorkspaceList"></div>
+    </details>
+    <div class="folder-list" id="folderList"><div class="list-state">正在加载文件夹…</div></div>
+    <div class="folder-actions">
+      <button type="button" class="icon-button" id="folderFavorite" aria-label="收藏文件夹" aria-pressed="false" disabled><span class="icon-slot" data-icon="star"></span></button>
+      <span id="folderSelection">尚未选择文件夹</span>
+      <button value="cancel" class="folder-cancel">取消</button>
+      <button type="button" class="folder-confirm" id="folderConfirm" disabled>使用此文件夹</button>
+    </div>
+  </form>
+</dialog>
+<dialog class="permission-confirm-dialog" id="fullAccessDialog" aria-labelledby="fullAccessTitle">
+  <form method="dialog" class="permission-confirm-card">
+    <div class="permission-confirm-head"><span class="icon-slot" data-icon="triangleAlert"></span><div><strong id="fullAccessTitle">启用完全访问权限？</strong><p>Codex 无需再次获得许可，即可运行命令、使用互联网，并在这台电脑的任意位置创建和编辑文件。</p></div></div>
+    <div class="permission-risk-list">
+      <div><span class="icon-slot" data-icon="file"></span><span><strong>文件和文件夹</strong><small>读取、创建、修改、上传或删除这台电脑任意位置的文件</small></span></div>
+      <div><span class="icon-slot" data-icon="terminal"></span><span><strong>终端命令</strong><small>运行命令、安装软件和更改系统设置</small></span></div>
+      <div><span class="icon-slot" data-icon="globe"></span><span><strong>互联网和已连接的应用</strong><small>访问网站、发送数据并使用已启用的插件</small></span></div>
+    </div>
+    <div class="permission-confirm-actions"><button value="cancel">取消</button><button type="button" class="danger" id="confirmFullAccess">确认</button></div>
+  </form>
+</dialog>
+<dialog class="image-viewer" id="imageViewer" aria-labelledby="imageViewerTitle">
+  <div class="image-viewer-card">
+    <div class="image-viewer-toolbar">
+      <div class="image-viewer-heading"><strong id="imageViewerTitle">图片</strong><span id="imageViewerPath"></span></div>
+      <a class="image-viewer-original" id="imageViewerOriginal" target="_blank" rel="noopener noreferrer">打开原图</a>
+      <a class="image-viewer-original" id="imageViewerDownload" download>下载原图</a>
+      <button class="icon-button" id="closeImageViewer" type="button" aria-label="关闭图片查看器"><span class="icon-slot" data-icon="x"></span></button>
+    </div>
+    <div class="image-viewer-stage">
+      <img id="imageViewerImage" alt="" referrerpolicy="no-referrer">
+      <div class="image-viewer-error" id="imageViewerError" hidden>无法加载图片。</div>
+    </div>
+  </div>
+</dialog>
+<dialog class="image-viewer" id="videoViewer" aria-labelledby="videoViewerTitle">
+  <div class="image-viewer-card">
+    <header class="image-viewer-toolbar">
+      <div class="image-viewer-heading"><strong id="videoViewerTitle"></strong><span id="videoViewerPath"></span></div>
+      <a class="image-viewer-original" id="videoViewerDownload" download>下载</a>
+      <button class="icon-button" type="button" data-dismiss aria-label="关闭视频" autofocus><span class="icon-slot" data-icon="x"></span></button>
+    </header>
+    <div class="video-stage"></div>
+  </div>
+</dialog>
+<dialog class="image-viewer file-preview" id="filePreview" aria-labelledby="filePreviewTitle">
+  <div class="image-viewer-card">
+    <header class="image-viewer-toolbar">
+      <div class="image-viewer-heading"><strong id="filePreviewTitle"></strong><span id="filePreviewPath"></span></div>
+      <a class="image-viewer-original" id="filePreviewDownload" download>下载</a>
+      <form method="dialog"><button class="icon-button" type="submit" title="关闭预览" aria-label="关闭预览" autofocus><span class="icon-slot" data-icon="x"></span></button></form>
+    </header>
+    <div class="file-preview-stage">
+      <p id="filePreviewStatus" role="status" hidden></p>
+      <div id="filePreviewContent"></div>
+    </div>
+  </div>
+</dialog>
+<div class="toast" id="toast"></div>
+</body>
+</html>

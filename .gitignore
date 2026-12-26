@@ -1,0 +1,11 @@
+/data/
+.env
+.env.*
+secrets/
+*.key
+*.pem
+*.pfx
+*.crt
+*.log
+node_modules/
+.DS_Store

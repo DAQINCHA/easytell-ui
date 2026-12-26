@@ -1,0 +1,13 @@
+{
+  "name": "easy-baton",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Easy Baton · Pi 和 Codex 共用的 Agent WebUI",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node server.js",
+    "check": "for file in server.js lib/*.js lib/agents/*.js public/*.js public/js/*.js; do node --check \"$file\" || exit 1; done",
+    "test": "node --test"
+  }
+}
