@@ -45,11 +45,12 @@ export function questionReplies(items, previous = []) {
   const replies = [];
   const isQuestion = item => item.type === "agentMessage" && Array.isArray(item.questions) && item.questions.length;
   const pending = previous.slice(previous.findLastIndex(item => item.type === "userMessage") + 1).filter(isQuestion);
+  let next = 0;
   for (const item of items) {
     if (isQuestion(item)) pending.push(item);
     if (item.type !== "userMessage") continue;
-    while (pending.length) {
-      const question = pending.shift();
+    while (next < pending.length) {
+      const question = pending[next++];
       const values = questionAnswerValues(question.questions, item.content);
       if (values) {
         replies.push({question, reply:item, values});

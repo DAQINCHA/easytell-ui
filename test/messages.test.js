@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { buildSessionExport } from "../public/app/threads/export.js";
 import { mergeWithdrawnDraft, buildUserInput, readUserInput } from "../public/app/media/attachments.js";
 import { questionAnswerText, questionReplies } from "../public/app/messages/rendering.js";
-import { renderMarkdown } from "../public/app/messages/markdown.js";
+import { renderMarkdown, renderMarkdownIncremental } from "../public/app/messages/markdown.js";
 import { buildApprovalModel, summarizeActivity } from "../public/app/messages/surfaces.js";
 import { agentMessageText } from "../public/shared/agent-messages.js";
 
@@ -47,6 +47,29 @@ test("附件随原草稿往返，撤回保留新输入并去掉重复附件", ()
         assert.equal(current.text,"新输入");
       }
     }
+  }
+});
+
+test("流式追加和改写后，所有段落都与一次性解析相同", () => {
+  const parts = ["段落","[文](a(b))","**强**","# 标题","> 引用","- 列表","---","a | b","---|---","~~~js\nx\n~~~"];
+  for (const a of parts) for (const b of parts) for (const c of parts) {
+    let state;
+    for (const source of [a, a+"\r\n"+b, [a,b,c].join("\n"), [a,b,c,"下一行"].join("\n"), a+"\n---|---\n1|2"]) {
+      const result = renderMarkdownIncremental(source,options,state);
+      const html = result.state.blocks.map(block => block.html);
+      assert.equal(html.join(""),renderMarkdown(source,options),source);
+      assert.deepEqual(html.slice(0,result.prefixCount),state?.blocks.slice(0,result.prefixCount).map(b => b.html) ?? []);
+      state = result.state;
+    }
+  }
+});
+
+test("代码块内外都遮掉已登记的本地引用", async () => {
+  for (const fence of ["", "~~~", "\x60\x60\x60", "~~~~"]) for (const format of ["html","md"]) {
+    const citation = ":codex-file-citation{path=/local-only/project.txt}";
+    const turns = [{items:[answer(fence+"\n"+citation+"\n"+fence)]}];
+    const file = await buildSessionExport({name:citation},turns,format,"助手");
+    assert.doesNotMatch(file.body+file.filename,/local-only|codex-file-citation/);
   }
 });
 

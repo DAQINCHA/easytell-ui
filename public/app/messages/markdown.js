@@ -10,50 +10,31 @@ export function escapeHtml(value) {
   return ESC_RE.test(s) ? s.replace(ESC_G_RE, (ch) => ESCAPES[ch]) : s;
 }
 
-function findBalancedParen(str, start) {
-  let depth = 1, i = start;
-  while (i < str.length && depth > 0) {
-    const c = str.charCodeAt(i);
-    if (c === 40) depth += 1;
-    else if (c === 41) depth -= 1;
-    else if (c <= 32) return -1;
-    if (depth > 0) i += 1;
-  }
-  return depth === 0 ? i : -1;
-}
-
-/** O(N) chunk-jumping link/image replacer (skips immediately when no '[' or no closing bracket/paren). */
+// A failed outer label may still contain valid links. Pair brackets once,
+// otherwise each inner '[' would rescan the entire remainder of the label.
 function replaceLinks(input, renderLink) {
-  if (!input.includes("[")) return input;
-  let out = "", i = 0, noClose = Infinity;
-  while (i < input.length) {
-    const br = i < noClose ? input.indexOf("[", i) : -1;
-    if (br === -1) { out += input.slice(i); break; }
-    const isImg = br > i && input.charCodeAt(br - 1) === 33; // '!'
-    const start = isImg ? br - 1 : br;
-    if (start > i) out += input.slice(i, start);
-    let bDepth = 1, mid = br + 1;
-    while (mid < input.length && bDepth > 0) {
-      const c = input.charCodeAt(mid);
-      if (c === 91) bDepth += 1;
-      else if (c === 93) bDepth -= 1;
-      if (bDepth > 0) mid += 1;
-    }
-    if (bDepth === 0 && input.charCodeAt(mid + 1) === 40) {
-      const end = findBalancedParen(input, mid + 2);
-      if (end >= 0) {
-        out += renderLink(isImg, input.slice(br + 1, mid), input.slice(mid + 2, end));
-        i = end + 1;
-        continue;
-      }
-      if (input.indexOf(")", mid + 2) === -1) noClose = start;
-    } else if (bDepth > 0) {
-      noClose = start;
-    }
-    out += input.slice(start, br + 1);
-    i = br + 1;
+  const first = input.indexOf("[");
+  if (first < 0 || !input.includes("](", first) || !input.includes(")", first)) return input;
+  const ends = new Uint32Array(input.length), labels = [], urls = [];
+  for (let i = first; i < input.length; i++) {
+    const c = input[i];
+    if (c === "[") labels.push(i);
+    else if (c === "]" && labels.length) ends[labels.pop()] = i;
+    else if (c === "(") urls.push(i);
+    else if (c === ")" && urls.length) ends[urls.pop()] = i;
+    else if (c <= " ") urls.length = 0;
   }
-  return out;
+  let out = "", start = 0;
+  for (let open = first; open !== -1; open = input.indexOf("[", Math.max(open + 1, start))) {
+    const mid = ends[open];
+    if (!mid) break;
+    if (input[mid + 1] !== "(" || !ends[mid + 1]) continue;
+    const end = ends[mid + 1], image = open > start && input[open - 1] === "!";
+    out += input.slice(start, image ? open - 1 : open);
+    out += renderLink(image, input.slice(open + 1, mid), input.slice(mid + 2, end));
+    start = end + 1;
+  }
+  return out + input.slice(start);
 }
 
 // Only the renderer emits markup. User text and link
@@ -137,15 +118,12 @@ function parseBlocksWithOffsets(norm, options, baseOffset = 0, depth = 0) {
     starts[idx] = off;
     off += lines[idx].length + 1;
   }
-  const endOffset = baseOffset + norm.length;
   const blocks = [];
   let para = [], paraStart = -1, i = 0;
 
-  const flush = (nextIdx) => {
+  const flush = () => {
     if (!para.length) return;
-    const end = nextIdx < lines.length ? starts[nextIdx] : endOffset;
-    const raw = para.join("\n");
-    blocks.push({ start: paraStart, end, raw, html: "<p>" + inline(raw) + "</p>" });
+    blocks.push({start:paraStart, html:"<p>" + inline(para.join("\n")) + "</p>"});
     para = [];
     paraStart = -1;
   };
@@ -154,7 +132,7 @@ function parseBlocksWithOffsets(norm, options, baseOffset = 0, depth = 0) {
     const line = lines[i];
     const fence = line.match(/^\s*(`{3,}|~{3,})\s*([^\s]*)(.*)$/);
     if (fence && !(fence[1][0] === "`" && (fence[2] + fence[3]).includes("`"))) {
-      flush(i);
+      flush();
       const start = starts[i], marker = fence[1][0], size = fence[1].length;
       const lang = (fence[2] || "").replace(/[^\w+#.-]/g, "");
       const closeRe = new RegExp(`^\\s*\\${marker}{${size},}\\s*$`);
@@ -162,37 +140,34 @@ function parseBlocksWithOffsets(norm, options, baseOffset = 0, depth = 0) {
       i += 1;
       while (i < lines.length && !closeRe.test(lines[i])) { body.push(lines[i]); i += 1; }
       if (i < lines.length) i += 1;
-      const end = i < lines.length ? starts[i] : endOffset;
-      blocks.push({ start, end, raw: norm.slice(start - baseOffset, end - baseOffset), html: codeBlock(body.join("\n"), lang) });
+      blocks.push({ start, html: codeBlock(body.join("\n"), lang) });
       continue;
     }
-    if (!line.trim()) { flush(i); i += 1; continue; }
+    if (!line.trim()) { flush(); i += 1; continue; }
     const heading = line.match(/^(#{1,6})\s+(.*)$/);
     if (heading) {
-      flush(i);
+      flush();
       const start = starts[i], lv = heading[1].length;
       i += 1;
-      const end = i < lines.length ? starts[i] : endOffset;
-      blocks.push({ start, end, raw: line, html: `<h${lv}>${inline(heading[2].replace(/\s+#+\s*$/, ""))}</h${lv}>` });
+      blocks.push({ start, html: `<h${lv}>${inline(heading[2].replace(/\s+#+\s*$/, ""))}</h${lv}>` });
       continue;
     }
     if (/^\s*([-*_])\s*(?:\1\s*){2,}$/.test(line)) {
-      flush(i);
+      flush();
       const start = starts[i];
       i += 1;
-      blocks.push({ start, end: i < lines.length ? starts[i] : endOffset, raw: line, html: "<hr>" });
+      blocks.push({ start, html: "<hr>" });
       continue;
     }
     if (/^\s*>/.test(line)) {
-      flush(i);
+      flush();
       const start = starts[i], quote = [];
       while (i < lines.length && /^\s*>/.test(lines[i])) { quote.push(lines[i].replace(/^\s*>\s?/, "")); i += 1; }
-      const end = i < lines.length ? starts[i] : endOffset;
-      blocks.push({ start, end, raw: norm.slice(start - baseOffset, end - baseOffset), html: "<blockquote>" + nested(quote.join("\n")) + "</blockquote>" });
+      blocks.push({ start, html: "<blockquote>" + nested(quote.join("\n")) + "</blockquote>" });
       continue;
     }
     if (isTableStart(lines, i)) {
-      flush(i);
+      flush();
       const start = starts[i], head = splitRow(lines[i]), rows = [];
       i += 2;
       while (i < lines.length && lines[i].includes("|") && lines[i].trim()) { rows.push(splitRow(lines[i])); i += 1; }
@@ -204,12 +179,11 @@ function parseBlocksWithOffsets(norm, options, baseOffset = 0, depth = 0) {
         for (let c = 0; c < head.length; c += 1) html += "<td>" + inline(row[c] ?? "") + "</td>";
         html += "</tr>";
       }
-      const end = i < lines.length ? starts[i] : endOffset;
-      blocks.push({ start, end, raw: norm.slice(start - baseOffset, end - baseOffset), html: html + "</tbody></table></div>" });
+      blocks.push({ start, html: html + "</tbody></table></div>" });
       continue;
     }
     if (/^[ \t]*([-*+]|\d+[.)])\s+/.test(line)) {
-      flush(i);
+      flush();
       const start = starts[i], baseIndent = indentOf(line), ordered = /^\s*\d+[.)]\s+/.test(line), items = [];
       while (i < lines.length) {
         const cur = lines[i], m = cur.match(/^([ \t]*)([-*+]|\d+[.)])\s+(.*)$/);
@@ -226,63 +200,42 @@ function parseBlocksWithOffsets(norm, options, baseOffset = 0, depth = 0) {
       for (const it of items) {
         html += "<li>" + checkboxify(inline(it.text)) + (it.nested.length ? nested(it.nested.join("\n")) : "") + "</li>";
       }
-      const end = i < lines.length ? starts[i] : endOffset;
-      blocks.push({ start, end, raw: norm.slice(start - baseOffset, end - baseOffset), html: html + "</" + tag + ">" });
+      blocks.push({ start, html: html + "</" + tag + ">" });
       continue;
     }
     if (paraStart === -1) paraStart = starts[i];
     para.push(line);
     i += 1;
   }
-  flush(lines.length);
+  flush();
   return blocks;
 }
 
+const normalize = source => String(source ?? "").replace(/\r\n?/g, "\n");
+
 export function renderMarkdown(source, options, depth = 0) {
-  const s = String(source ?? "");
-  const norm = s.includes("\r") ? s.replace(/\r\n?/g, "\n") : s;
-  return parseBlocksWithOffsets(norm, options, 0, depth).map((b) => b.html).join("");
+  return parseBlocksWithOffsets(normalize(source), options, 0, depth).map(b => b.html).join("");
 }
 
-// Keep completed blocks in place while the final two blocks are still growing.
-function renderMarkdownIncremental(source, options, prev) {
-  const s = String(source ?? "");
-  const norm = s.includes("\r") ? s.replace(/\r\n?/g, "\n") : s;
-  if (prev && prev.norm === norm) return { state: prev, prefixCount: prev.blocks.length };
-
-  let blocks;
-  let prefixCount = 0;
-  if (prev && prev.frozenCount > 0 && norm.length >= prev.frozenEnd && norm.startsWith(prev.frozenPrefix)) {
-    const tail = parseBlocksWithOffsets(norm.slice(prev.frozenEnd), options, prev.frozenEnd);
-    blocks = prev.blocks.slice(0, prev.frozenCount).concat(tail);
-    prefixCount = prev.frozenCount;
-    while (prefixCount < blocks.length && prefixCount < prev.blocks.length && blocks[prefixCount].html === prev.blocks[prefixCount].html) {
-      prefixCount += 1;
-    }
-  } else {
-    blocks = parseBlocksWithOffsets(norm, options);
-    if (prev) {
-      while (prefixCount < blocks.length && prefixCount < prev.blocks.length && blocks[prefixCount].html === prev.blocks[prefixCount].html) {
-        prefixCount += 1;
-      }
-    }
-  }
-
-  const frozenCount = blocks.length >= 3 ? blocks.length - 2 : 0;
-  const frozenEnd = frozenCount > 0 ? blocks[frozenCount].start : 0;
-  const frozenPrefix = frozenEnd > 0
-    ? (prefixCount && prev.frozenEnd === frozenEnd ? prev.frozenPrefix : norm.slice(0, frozenEnd))
-    : "";
-  const state = { norm, blocks, frozenCount, frozenEnd, frozenPrefix };
-  return { state, prefixCount };
+// Only append operations can reuse earlier blocks. A replacement could
+// change the preceding paragraph into a table by editing the separator.
+export function renderMarkdownIncremental(source, options, prev) {
+  const norm = normalize(source);
+  if (prev?.norm === norm) return {state:prev, prefixCount:prev.blocks.length};
+  const old = prev?.blocks || [];
+  let prefixCount = old.length > 2 && norm.startsWith(prev.norm) ? old.length - 2 : 0;
+  const offset = prefixCount ? old[prefixCount].start : 0;
+  const tail = parseBlocksWithOffsets(norm.slice(offset), options, offset);
+  const blocks = prefixCount ? old.slice(0,prefixCount).concat(tail) : tail;
+  while (prefixCount < old.length && blocks[prefixCount]?.html === old[prefixCount].html) prefixCount++;
+  return {state:{norm, blocks}, prefixCount};
 }
 
 /** Patch a `.markdown` DOM container incrementally, preserving completed prefix nodes in place. */
 export function patchMarkdownEl(container, source, options, cwd) {
-  const raw = String(source ?? "");
   const prev = container.__mdCwd === cwd ? container.__mdState : null;
   const prevCount = prev ? prev.blocks.length : 0;
-  const { state, prefixCount } = renderMarkdownIncremental(raw, options, prev);
+  const { state, prefixCount } = renderMarkdownIncremental(source, options, prev);
   const blocks = state.blocks;
   const d = container.ownerDocument;
   const kids = prev && prefixCount > 0 && d ? container.children : null;

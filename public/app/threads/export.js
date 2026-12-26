@@ -29,7 +29,7 @@ function linkNote(url, image) {
   return /^(?:https?:\/\/|mailto:)/i.test(url) ? '' : localNote;
 }
 
-function portableLine(line, markdown) {
+function portableLine(line) {
   // 匹配括号嵌套的目标，例如 [文件](./图(1).png)。行内代码按原文保留。
   const start = /`[^`]*`|(!?)\[([^\[\]]*)\]\(/g;
   let out = '', i = 0, match;
@@ -56,6 +56,8 @@ function portableLine(line, markdown) {
 }
 
 function portableText(text, markdown) {
+  // Registered references always stay local, even in pasted code blocks.
+  for (const pattern of citationPatterns) text = text.replace(pattern, localNote);
   let fence = '';
   return text.replace(/\r\n?/g, '\n').split('\n').map(line => {
     const marker = line.match(/^\s*(`{3,}|~{3,})/)?.[1];
@@ -67,10 +69,7 @@ function portableText(text, markdown) {
       fence = marker;
       return line;
     }
-    // 转贴的旧引用也要去掉本地路径，不能只处理当前启用的功能。
-    let portable = portableLine(line, markdown);
-    for (const pattern of citationPatterns) portable = portable.replace(pattern, localNote);
-    const clean = portable
+    const clean = portableLine(line)
       .replace(/data:image\/[^;\s]+;base64,[A-Za-z0-9+/=]+/gi, imageNote)
       .replace(/(?:https?:\/\/[^/\s]+)?\/api\/[^\s<>"')\]]+/gi, apiNote);
     if (!markdown) return clean;
