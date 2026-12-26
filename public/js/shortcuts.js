@@ -78,7 +78,7 @@ let skillCache;
 
 // 同一工作区连续输入、打开技能列表和提交时共用一次读取。
 export function workspaceSkills(cwd) {
-  if (skillCache?.cwd === cwd && skillCache.expires > Date.now()) return skillCache.request;
+  if (skillCache?.config === config && skillCache.cwd === cwd && skillCache.expires > Date.now()) return skillCache.request;
   const request = rpc('host/skills', {cwd}).then(skills => skills.map(skill => {
     if (state.config.capabilities.nativeCommands) {
       return {
@@ -94,7 +94,7 @@ export function workspaceSkills(cwd) {
       command:skill.name.slice(prefix + 1)
     };
   }));
-  skillCache = {cwd, request, expires:Date.now() + 30000};
+  skillCache = {config, cwd, request, expires:Date.now() + 30000};
   request.catch(() => {
     if (skillCache?.request === request) skillCache = null;
   });

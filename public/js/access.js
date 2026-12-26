@@ -1,12 +1,40 @@
-// Every request from a team tab belongs to the workspace selected by its
-// server-rendered shell, including image URLs, downloads and event streams.
 const encoded = globalThis.document?.querySelector?.('meta[name="webui-config"]')?.content;
-export const config = encoded ? JSON.parse(decodeURIComponent(encoded)) : {};
+export let config = encoded ? JSON.parse(decodeURIComponent(encoded)) : {};
+let controller = new AbortController();
 
-export function apiPath(path) {
-  if (!config.team) return path;
-  return path + (path.includes('?') ? '&' : '?') + 'workspace=' + encodeURIComponent(config.workspaceId);
+export function selectAgent(entry) {
+  const {entrances} = config;
+  if (config.team || !entrances.includes(entry)) throw new Error('无效的 Agent');
+  controller.abort();
+  controller = new AbortController();
+  const {id, name, capabilities, ...settings} = entry;
+  config = {...settings, agent:{id, name}, capabilities, regenerateTitle:capabilities.regenerateTitle, entrances};
+  history.replaceState(null, '', '/?agent=' + encodeURIComponent(id));
 }
+
+// Keep streams, downloads and RPCs tied to this tab, including URLs already
+// rendered in previous messages. Team listeners have a fixed agent.
+export function apiPath(path) {
+  if (!config.agent) return path;
+  const scope = config.team ? 'workspace=' + encodeURIComponent(config.workspaceId) : 'agent=' + encodeURIComponent(config.agent.id);
+  return path + (path.includes('?') ? '&' : '?') + scope;
+}
+
+export function agentFetch(path, options = {}) {
+  const {signal} = controller;
+  return fetch(apiPath(path), {...options, signal:options.signal ? AbortSignal.any([signal, options.signal]) : signal});
+}
+
+// Preserve the old primary origin's keys. Theme and skin use localStorage
+// directly so they are shared by all agents on the same origin.
+export function agentKey(name) {
+  return !config.agent || config.team || config.agent.id === 'codex' ? name : config.agent.id + ':' + name;
+}
+export const agentStorage = {
+  getItem:key => localStorage.getItem(agentKey(key)),
+  setItem:(key, value) => localStorage.setItem(agentKey(key), value),
+  removeItem:key => localStorage.removeItem(agentKey(key)),
+};
 
 export function workspaceKey(name) {
   return config.team ? name + ':' + config.workspaceId : name;

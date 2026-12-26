@@ -1,4 +1,4 @@
-import { apiPath } from './access.js';
+import { agentFetch, agentStorage } from "./access.js";
 import { browserSandboxFor, normalizeBrowserUrl } from "../browser-panel.js";
 import { codexIcon } from "../codex-icons.js";
 import { localDownloadUrl, renderFileMarkdown } from "../rendering.js";
@@ -23,14 +23,18 @@ const panelSizes = {
   right: {initial:340, min:280}
 };
 const panelResizers = document.querySelectorAll('[data-resize-panel]');
-for (const [side, size] of Object.entries(panelSizes)) {
-  size.key = 'easy-baton-panel-width-' + side;
-  size.preferred = size.initial;
-  try {
-    const saved = Number(localStorage.getItem(size.key));
-    if (Number.isFinite(saved) && saved >= size.min) size.preferred = saved;
-  } catch {}
+function readPanelSizes() {
+  document.documentElement.classList.toggle('sidebar-collapsed', agentStorage.getItem('easy-baton-sidebar-collapsed') === 'true');
+  for (const [side, size] of Object.entries(panelSizes)) {
+    size.key = 'easy-baton-panel-width-' + side;
+    size.preferred = size.initial;
+    try {
+      const saved = Number(agentStorage.getItem(size.key));
+      if (Number.isFinite(saved) && saved >= size.min) size.preferred = saved;
+    } catch {}
+  }
 }
+readPanelSizes();
 
 // 窗口暂时变窄时只限制显示宽度，不覆盖用户拖动保存的值。
 function syncPanelWidths() {
@@ -68,7 +72,7 @@ function bindPanelResizer(handle) {
   }
   function save() {
     try {
-      localStorage.setItem(size.key, String(size.preferred));
+      agentStorage.setItem(size.key, String(size.preferred));
     } catch {
       toast('浏览器无法记住侧栏宽度。');
     }
@@ -272,7 +276,7 @@ async function loadFileTreeLevel(container, root, path, signal) {
   showFileTreeStatus(container, '正在加载文件…', true);
   try {
     const query = new URLSearchParams({workspaceRoot: root, path});
-    const response = await fetch(apiPath(`/api/folders?${query}`), {signal, cache: 'no-store'});
+    const response = await agentFetch(`/api/folders?${query}`, {signal, cache: 'no-store'});
     if (!response.ok) throw new Error('无法加载文件');
     const {folders, files = []} = await response.json();
     if (signal.aborted) return false;
@@ -376,6 +380,34 @@ function setSidePanelOpen(open, reset = true) {
 function closeImageViewer() {
   const dialog = $('#imageViewer');
   if (dialog.open) dialog.close()
+}
+
+export function resetAgentPanels() {
+  setMobileSidebarOpen(false);
+  setSidebarSearchOpen(false);
+  setSidePanelOpen(false);
+  setSidePanelView('launcher', '新标签页');
+  $('#utilityTab').hidden = true;
+  sideFilesController?.abort();
+  sideFilesRoot = null;
+  $('#filesTree').replaceChildren();
+  filePreviewRequest?.abort();
+  clearTimeout(browserState.loadTimer);
+  browserState.loadRequest++;
+  browserState.index = -1;
+  browserState.history = [];
+  const frame = $('#browserFrame');
+  frame.hidden = true;
+  frame.removeAttribute('src');
+  $('#browserUrl').value = '';
+  $('#browserUrl').removeAttribute('aria-invalid');
+  $('#browserLoading').hidden = $('#browserNotice').hidden = true;
+  $('#browserEmpty').hidden = false;
+  endPending($('#browserFrameShell'));
+  setBrowserStatus('就绪');
+  updateBrowserControls();
+  readPanelSizes();
+  syncSidebar();
 }
 
 function openImageViewer(source, title = '图片', path = '') {
@@ -516,7 +548,7 @@ function setSidebarOpen(open) {
   } else {
     root.classList.toggle('sidebar-collapsed', !open);
     try {
-      localStorage.setItem('easy-baton-sidebar-collapsed', String(!open));
+      agentStorage.setItem('easy-baton-sidebar-collapsed', String(!open));
     } catch {
       toast('浏览器无法记住左侧栏的开合状态。');
     }

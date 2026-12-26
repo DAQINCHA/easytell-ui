@@ -1,5 +1,5 @@
 import { renderAgentUsage } from "./agent.js";
-import { apiPath } from './access.js';
+import { agentFetch, apiPath } from "./access.js";
 import { codexIcon, codexIconSvg } from "../codex-icons.js";
 import { accountPlanLabel, themeButtonState, themes } from "../i18n.js";
 import { createLatestRequestGate } from "../ui-core.js";
@@ -11,6 +11,19 @@ import { syncPermissionControl } from "./models.js";
 const accountRequestGate = createLatestRequestGate();
 const accountUsageRequestGate = createLatestRequestGate();
 let accountUsageRefreshTimer;
+
+export function resetAgentSettings() {
+  closeToolsMenu();
+  accountRequestGate.next();
+  accountUsageRequestGate.next();
+  clearTimeout(accountUsageRefreshTimer);
+  invalidateArchiveCount();
+  renderAccount(null);
+  $('#accountMenuAvatar').replaceChildren();
+  $('#accountAvatar').replaceChildren();
+  $('#sidebarUsageDetails').replaceChildren();
+  $('#usageDetails').replaceChildren();
+}
 
 function visibleUsageDetails() {
   if ($('#usageDialog').open) return $('#usageDetails');
@@ -26,7 +39,7 @@ async function loadAccount(refresh = false) {
   const detail = visibleUsageDetails();
   if (detail) detail.textContent = '正在读取额度…';
   try {
-    const response = await fetch(apiPath(`/api/account${refresh ? '?refresh=1' : ''}`), {cache: 'no-store'}), account = await response.json();
+    const response = await agentFetch(`/api/account${refresh ? '?refresh=1' : ''}`, {cache: 'no-store'}), account = await response.json();
     if (!response.ok) throw new Error(account.error || '无法加载账号');
     if (!accountRequestGate.isCurrent(requestId)) return;
     renderAccount(account);
@@ -139,7 +152,7 @@ function renderAccount(account) {
     $('#accountLogout').hidden = !!account.remote;
     button.hidden = false;
   };
-  image.src = account.avatarUrl + '?v=' + Date.now();
+  image.src = apiPath(account.avatarUrl + '?v=' + Date.now());
 }
 
 function toggleAccountMenu(force) {

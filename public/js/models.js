@@ -1,14 +1,30 @@
+import { agentStorage } from "./access.js";
 import { codexIcon, codexIconSvg } from "../codex-icons.js";
 import { createLatestRequestGate, createModelPreferences } from "../ui-core.js";
 import { $, escapeHtml, state, toast } from "./context.js";
 import { rpc } from "./bridge.js";
 import { rememberedThreadId } from "./threads.js";
 
-const modelPreferences = createModelPreferences(localStorage, () => toast('浏览器无法保存模型设置，刷新后可能丢失。', 5200));
+const preferences = new Map();
+function modelPreferences() {
+  const {id} = state.config.agent;
+  if (!preferences.has(id)) {
+    preferences.set(id, createModelPreferences(agentStorage, () => toast('浏览器无法保存模型设置，刷新后可能丢失。', 5200)));
+  }
+  return preferences.get(id);
+}
 // 启动时模型列表可能先于上次会话的历史记录返回。
 const modelThreadId = () => state.active?.id ?? rememberedThreadId;
 const permissionProfileRequestGate = createLatestRequestGate();
 let permissionProfilesCwd;
+export function resetAgentModels() {
+  closeModelMenu();
+  closePermissionMenu();
+  permissionProfileRequestGate.next();
+  permissionProfilesCwd = undefined;
+  $('#effortSelect').replaceChildren();
+  $('#modelMenu').replaceChildren();
+}
 const reasoningLabels = {off:'关', auto:'自动', none: '无', minimal: '最低', low: '低', medium: '中', high: '高', xhigh: '极高', max: '最高', ultra: '协作', persistent: '持续'};
 const reasoningDetails = {ultra: '自动调度子代理', persistent: '长时间自主执行'};
 
@@ -29,7 +45,7 @@ function selectedModel() {
 }
 
 function renderModels(options) {
-  const {model, effort, efforts} = modelPreferences.load(state.models, modelThreadId(), options);
+  const {model, effort, efforts} = modelPreferences().load(state.models, modelThreadId(), options);
   state.selectedModel = model;
   const select = $('#effortSelect');
   select.replaceChildren();
@@ -48,17 +64,19 @@ function renderModels(options) {
       if (data?.[0]?.model !== model) return;
       Object.assign(selected, data[0], {isDefault:false});
       if (selected === selectedModel()) renderModels({model});
-    }).catch(error => toast(error.message)).finally(() => { selected.loading = false; });
+    }).catch(error => {
+      if (selected === selectedModel()) toast(error.message);
+    }).finally(() => { selected.loading = false; });
   }
   if (!$('#modelMenu').hidden) renderModelMenuMain();
 }
 
 export function saveThreadModel(threadId, options) {
-  modelPreferences.save(threadId, {model: state.selectedModel, effort: $('#effortSelect').value}, options);
+  modelPreferences().save(threadId, {model: state.selectedModel, effort: $('#effortSelect').value}, options);
 }
 
 export function deleteThreadModel(threadId) {
-  modelPreferences.remove(threadId);
+  modelPreferences().remove(threadId);
 }
 
 function chooseModel(model) {
@@ -214,7 +232,7 @@ const RESERVED_PERMISSION_PROFILE_IDS = new Set(['default', 'guardian-approvals'
 
 function permissionProfileCwd() {
   if (state.projectless) return null;
-  const path = state.active?.cwd || state.workspaceContext?.cwd || localStorage.getItem('easy-baton-project') || state.config.defaultCwd || null;
+  const path = state.active?.cwd || state.workspaceContext?.cwd || agentStorage.getItem('easy-baton-project') || state.config.defaultCwd || null;
   return typeof path === 'string' && path.startsWith('~') ? state.config.home+path.slice(1) : path
 }
 
@@ -253,7 +271,7 @@ function normalizePermissionMode() {
   if (!state.account && state.permissionMode === 'guardian-approvals') return;
   if (permissionModeAvailable()) return;
   state.permissionMode = 'default';
-  localStorage.setItem('easy-baton-permission-mode', 'default')
+  agentStorage.setItem('easy-baton-permission-mode', 'default')
 }
 
 function selectedPermission() {
@@ -348,7 +366,7 @@ function setPermissionMode(mode) {
   if (!permissionModeAvailable(mode)) return;
   const selected = permissionModeDefinition(mode);
   state.permissionMode = mode;
-  localStorage.setItem('easy-baton-permission-mode', mode);
+  agentStorage.setItem('easy-baton-permission-mode', mode);
   syncPermissionControl();
   closePermissionMenu();
   toast(selected.label)

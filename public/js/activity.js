@@ -1,3 +1,4 @@
+import { agentStorage } from "./access.js";
 import { codexIcon } from "../codex-icons.js";
 import { parseUnifiedDiff, summarizeActivity, unifiedDiffFromFileChanges } from "../codex-surfaces.js";
 import { renderAssistantMarkdown, renderItemImages } from "../rendering.js";
@@ -13,7 +14,7 @@ function activityGroupExpansionKey(activity) {
 }
 
 function savedActivityGroupExpansion(activity) {
-  const key = activityGroupExpansionKey(activity), saved = key && localStorage.getItem(key);
+  const key = activityGroupExpansionKey(activity), saved = key && agentStorage.getItem(key);
   return saved === 'open' ? true : saved === 'closed' ? false : null
 }
 
@@ -24,7 +25,7 @@ function setActivityGroupOpen(activity, open, persist = false) {
   if (persist && open) revealScene(items);
   if (persist && !activity.classList.contains('single')) {
     const key = activityGroupExpansionKey(activity);
-    if (key) localStorage.setItem(key, open ? 'open' : 'closed')
+    if (key) agentStorage.setItem(key, open ? 'open' : 'closed')
   }
 }
 
@@ -155,7 +156,7 @@ function activityItemExpansionKey(row) {
 }
 
 function savedActivityItemExpansion(row) {
-  const key = activityItemExpansionKey(row), saved = key && localStorage.getItem(key);
+  const key = activityItemExpansionKey(row), saved = key && agentStorage.getItem(key);
   return saved === 'open' ? true : saved === 'closed' ? false : null
 }
 
@@ -165,7 +166,7 @@ function setActivityExpanded(row, expanded, persist = false) {
   if (persist && expanded) revealScene(row.nextElementSibling);
   if (persist) {
     const key = activityItemExpansionKey(row);
-    if (key) localStorage.setItem(key, expanded ? 'open' : 'closed')
+    if (key) agentStorage.setItem(key, expanded ? 'open' : 'closed')
   }
 }
 

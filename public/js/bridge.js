@@ -1,4 +1,4 @@
-import { apiPath, config } from './access.js';
+import { agentFetch, apiPath, config } from './access.js';
 import { updateTeamWorkspaces } from './team-groups.js';
 import { discardSentDrafts, renderQueue, syncCompactHint } from "./queue.js";
 import { createBridgeError } from "../bridge-errors.js";
@@ -17,7 +17,8 @@ import {
 import { renderThreads, restoreLastThread } from "./threads.js";
 
 async function postBridge(path, payload, signal) {
-  const response = await fetch(apiPath(path), {
+  const origin = config;
+  const response = await agentFetch(path, {
     method: 'POST',
     headers: {'content-type': 'application/json'},
     body: JSON.stringify(payload),
@@ -25,37 +26,70 @@ async function postBridge(path, payload, signal) {
     signal,
   });
   const data = await response.json();
+  if (origin !== config) throw new DOMException('已切换 Agent', 'AbortError');
   if (!response.ok || data.type === 'rpc/error') throw createBridgeError(data.error, data.code);
   return data;
+}
+
+let retryTimer;
+
+export function disconnect() {
+  clearTimeout(retryTimer);
+  state.events?.close();
+  state.events = null;
+  state.connected = false;
+  pendingApprovals.clear();
 }
 
 function connect() {
   const events = new EventSource(apiPath('/api/events'));
   state.events = events;
-  events.onmessage = event => handle(JSON.parse(event.data));
+  events.onmessage = event => {
+    if (events === state.events) handle(JSON.parse(event.data));
+  };
   events.onerror = () => {
+    if (events !== state.events) return;
     state.connected = false;
     setStatus('connecting', '正在连接 ' + config.agent.name);
     syncTurnWorkingIndicator();
     // Network errors retry automatically. A rejected HTTP response closes the stream.
     if (events.readyState === EventSource.CLOSED) {
-      setTimeout(() => {
-        fetch('/api/auth/status', {cache: 'no-store'}).then(response => response.json())
-        .then(status => status.authenticated ? connect() : location.reload())
-        .catch (connect);
+      retryTimer = setTimeout(async () => {
+        try {
+          const response = await agentFetch('/api/auth/status', {cache:'no-store'});
+          const status = await response.json();
+          if (events === state.events && !status.authenticated) return location.reload();
+        } catch {}
+        if (events === state.events) connect();
       }, 2500);
     }
   };
 }
 
+// Let a pending edit finish before switching, especially a queue withdrawal
+// whose reply is the only remaining copy of the original draft.
+export let pendingEdits = 0;
+const edits = new Set(['host/queue', 'host/library', 'host/thread/fork', 'thread/archive',
+  'thread/unarchive', 'thread/delete', 'thread/name/set', 'account/logout', 'turn/interrupt']);
 async function rpc(method, params = {}, signal) {
-  const reply = await postBridge('/api/rpc', {id: state.rpcId++, method, params}, signal);
-  if (reply.type !== 'rpc/result') throw createBridgeError('请求失败');
-  return reply.result;
+  const editing = edits.has(method);
+  if (editing) pendingEdits++;
+  try {
+    const reply = await postBridge('/api/rpc', {id: state.rpcId++, method, params}, signal);
+    if (reply.type !== 'rpc/result') throw createBridgeError('请求失败');
+    return reply.result;
+  } finally {
+    if (editing) pendingEdits--;
+  }
 }
 
-function respondToAgent(requestId, result, error) {
-  return postBridge('/api/respond', {requestId, result, error});
+async function respondToAgent(requestId, result, error) {
+  pendingEdits++;
+  try {
+    return await postBridge('/api/respond', {requestId, result, error});
+  } finally {
+    pendingEdits--;
+  }
 }
 
 const pendingApprovals = new Map();
@@ -149,6 +183,7 @@ function setStatus(kind, text) {
 }
 
 async function loadInitial(refreshAccount = false) {
+  const origin = config;
   loadAccount(refreshAccount);
   const permissions = loadPermissionProfiles({refresh: true});
   const restore = restoreLastThread();
@@ -159,8 +194,9 @@ async function loadInitial(refreshAccount = false) {
     await Promise.all([
       restore,
       loadThreadSummaries().then(() => {
-        scheduleThreadListRefresh();
+        if (origin === config) scheduleThreadListRefresh();
       }).catch (error => {
+        if (origin !== config) return;
         const placeholder = list.querySelector('.startup-pending');
         if (placeholder) {
           placeholder.classList.remove('startup-pending');
@@ -169,16 +205,17 @@ async function loadInitial(refreshAccount = false) {
         throw error;
       }).finally(finishList),
       rpc('model/list', {limit: 200, cwd:config.defaultCwd}).then(result => {
+        if (origin !== config) return;
         state.models = filterAppModels(result.data || []);
         renderModels();
       }).finally(() => {
         finishModels();
-        if (!state.models.length) syncModelLabel()
+        if (origin === config && !state.models.length) syncModelLabel()
       }),
       permissions
     ]);
   } catch (e) {
-    toast(e.message);
+    if (origin === config) toast(e.message);
   }
 }
 

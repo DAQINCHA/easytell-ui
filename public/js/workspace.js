@@ -1,3 +1,4 @@
+import { agentFetch, agentKey, agentStorage } from "./access.js";
 import { resolveComposerPlaceholder } from "../ui-core.js";
 import { codexIcon } from "../codex-icons.js";
 import { beginPending } from "../ui-motion.js";
@@ -63,7 +64,7 @@ function renderFavorites() {
 function readFavorites() {
   let paths;
   try {
-    paths = JSON.parse(localStorage.getItem(favoritesKey) || '[]');
+    paths = JSON.parse(agentStorage.getItem(favoritesKey) || '[]');
   } catch {
     paths = [];
   }
@@ -76,7 +77,7 @@ function saveFavorite(path, add) {
   if (add) next.add(path);
   else next.delete(path);
   try {
-    localStorage.setItem(favoritesKey, JSON.stringify([...next]));
+    agentStorage.setItem(favoritesKey, JSON.stringify([...next]));
   } catch {
     alert('无法保存收藏，请检查浏览器是否允许此网站存储数据。');
     return;
@@ -92,7 +93,7 @@ function toggleFolderFavorite() {
 }
 
 window.addEventListener('storage', event => {
-  if ($('#folderDialog').open && (event.key === favoritesKey || event.key === null)) {
+  if ($('#folderDialog').open && (event.key === agentKey(favoritesKey) || event.key === null)) {
     readFavorites();
     selectFolder(folderBrowse.selected);
   }
@@ -101,7 +102,7 @@ window.addEventListener('storage', event => {
 async function folderListing(path) {
   const params = new URLSearchParams({path});
   if ($('#folderShowHidden').checked) params.set('hidden', '1');
-  const response = await fetch(`/api/folders?${params}`);
+  const response = await agentFetch(`/api/folders?${params}`);
   const data = await response.json();
   if (!response.ok) {
     const message = data.error === 'outside allowed roots' ? '此目录不在允许访问的范围内'
@@ -245,7 +246,7 @@ function openFolderPicker(onShare) {
 
 async function syncWorkspaceContext(workspace) {
   try {
-    const response = await fetch(`/api/workspace/context?cwd=${encodeURIComponent(workspace.cwd)}`, {cache: 'no-store'});
+    const response = await agentFetch(`/api/workspace/context?cwd=${encodeURIComponent(workspace.cwd)}`, {cache: 'no-store'});
     if (!response.ok) return;
     const context = await response.json();
     if (state.workspaceContext !== workspace) return;
@@ -288,7 +289,7 @@ function setWorkspace(path, {remember = true} = {}) {
   }
   $('#projectPath').textContent = path ? shortPath(path) : '~';
   $('#projectName').textContent = state.workspaceContext?.project || '任务';
-  if (remember) localStorage.setItem('easy-baton-project', path ?? '~');
+  if (remember) agentStorage.setItem('easy-baton-project', path ?? '~');
   syncProjectControl();
   if (!state.active) showEmpty();
   loadPermissionProfiles();

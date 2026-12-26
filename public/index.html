@@ -33,7 +33,7 @@ __STARTUP__
     dispatchEvent(new Event('easy-baton:layout-change'));
   });
 </script>
-<title>Easy Baton · __AGENT__</title>
+<title>__TITLE__</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 
 <script src="__ENTRY__" type="module"></script>
@@ -43,7 +43,7 @@ __STARTUP__
 <section class="password-gate" id="passwordGate" aria-label="Easy Baton 登录" hidden>
   <form class="password-login" id="passwordLoginForm">
     <span id="passwordBrandMark"></span>
-    <div class="login-identity">Easy Baton · __AGENT__</div>
+    <div class="login-identity">__IDENTITY__</div>
     <h1 id="passwordTitle">登录</h1>
     <label class="sr-only" for="passwordInput">密码</label>
     <input id="passwordInput" type="password" placeholder="密码" autocomplete="current-password" required>
@@ -171,7 +171,7 @@ __STARTUP__
           <div id="cliVersionInfo" hidden>
             <div class="account-menu-separator"></div>
             <button type="button" class="tool-row tool-version" id="copyCliVersion" title="复制版本号">
-              __AGENT__ CLI<span id="cliVersion"></span>
+              <span id="cliName">__AGENT__ CLI</span><span id="cliVersion"></span>
             </button>
           </div>
         </div>

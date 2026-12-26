@@ -5,24 +5,30 @@ import { appendWithdrawnDraft } from "./drafts.js";
 import { activeTurnId, resizePrompt } from "./sync.js";
 
 // 按队列编号保留发送前的原稿，避免撤回时把快捷命令、引用标签还原成展开后的文本。
-const queuedDrafts = new Map();
+const draftsByAgent = new Map();
+function queuedDrafts() {
+  const {id} = state.config.agent;
+  if (!draftsByAgent.has(id)) draftsByAgent.set(id, new Map());
+  return draftsByAgent.get(id);
+}
 
 export async function enqueueDraft(turn, expectedTurnId, submitted) {
   const {threadId} = turn;
   const queue = await rpc('host/queue', {threadId, action:'add', expectedTurnId, turn});
   const id = queue.items.at(-1)?.id;
-  if (id && submitted) queuedDrafts.set(id, {threadId, submitted});
+  if (id && submitted) queuedDrafts().set(id, {threadId, submitted});
 }
 
 export function discardSentDrafts() {
-  for (const [id, {threadId}] of queuedDrafts) {
-    if (!state.queues.get(threadId)?.items.some(item => item.id === id)) queuedDrafts.delete(id);
+  const drafts = queuedDrafts();
+  for (const [id, {threadId}] of drafts) {
+    if (!state.queues.get(threadId)?.items.some(item => item.id === id)) drafts.delete(id);
   }
 }
 
 async function withdraw(threadId, id) {
   // 原稿在手时也要等服务器确认。没有原稿时用新操作，旧服务会拒绝，避免只剩 160 字摘要。
-  const submitted = queuedDrafts.get(id)?.submitted;
+  const submitted = queuedDrafts().get(id)?.submitted;
   const {withdrawn} = await rpc('host/queue', {threadId, id, action:submitted ? 'cancel' : 'withdraw'});
   if (!appendWithdrawnDraft(threadId, submitted, withdrawn)) return;
   closeComposerAutocomplete();

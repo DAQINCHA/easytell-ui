@@ -1,3 +1,4 @@
+import { agentStorage } from "./access.js";
 import { codexIcon } from "../codex-icons.js";
 import { questionAnswerText, questionReplies, renderQuestionSummary } from "../rendering.js";
 import { $, state, toast } from "./context.js";
@@ -100,6 +101,10 @@ export function questionForm(questions, submit, showError = toast) {
 // 切换会话会清空当前页面的卡片，未答问题随会话保留。任务结束后仍可回答。
 const pendingQuestions = new Map();
 const handled = new Set();
+export function resetAgentQuestions() {
+  pendingQuestions.clear();
+  handled.clear();
+}
 const questionKey = (threadId, id) => `question:${threadId}:${id}`;
 
 export function hasPendingQuestions(threadId) {
@@ -136,7 +141,7 @@ const planKey = threadId => 'easy-baton-plan-answers:' + threadId;
 
 function planAnswers(threadId) {
   try {
-    const entries = JSON.parse(localStorage.getItem(planKey(threadId)));
+    const entries = JSON.parse(agentStorage.getItem(planKey(threadId)));
     if (Array.isArray(entries)) return entries;
   } catch {}
   return [];
@@ -165,14 +170,14 @@ export function savePlanAnswer({id, params}, values) {
   });
   if (threadId === state.active?.id) showPlanAnswers(turnId, entries);
   try {
-    localStorage.setItem(planKey(threadId), JSON.stringify(entries));
+    agentStorage.setItem(planKey(threadId), JSON.stringify(entries));
   } catch {
     toast('回答已提交，浏览器无法保存这条计划问答。');
   }
 }
 
 export function deletePlanAnswers(threadId) {
-  try { localStorage.removeItem(planKey(threadId)) } catch {}
+  try { agentStorage.removeItem(planKey(threadId)) } catch {}
 }
 
 function finishQuestion(threadId, id) {

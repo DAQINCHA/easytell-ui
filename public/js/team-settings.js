@@ -1,3 +1,4 @@
+import { agentFetch } from "./access.js";
 import { $, toast } from './context.js';
 import { openFolderPicker } from './workspace.js';
 import { setMobileSidebarOpen } from './panels.js';
@@ -111,7 +112,7 @@ export function initTeamSettings() {
     error.textContent = change ? '' : '正在读取设置…';
     const request = loading = new AbortController();
     try {
-      const response = await fetch('/api/team-settings', {
+      const response = await agentFetch('/api/team-settings', {
         signal:request.signal, cache:'no-store', ...(change && {
           method:'POST', headers:{'content-type':'application/json'},
           body:JSON.stringify({...change, revision:current.revision})

@@ -1,5 +1,5 @@
 import { renderQueue } from "./queue.js";
-import { workspaceKey as storageKey } from "./access.js";
+import { agentKey, agentStorage, workspaceKey as storageKey } from "./access.js";
 import { currentFolder, groupFor, groupKey, groupMenu, teamGroups, syncGroupControl } from "./team-groups.js";
 import { sessionOptions } from "./versions.js";
 import { invalidateThreadSummaries, refreshThreadList, resetActiveThreadSync, setActiveTurnId } from "./sync.js";
@@ -25,20 +25,24 @@ const ACTIVE_THREAD_STORAGE_KEY = storageKey('easy-baton-active-thread');
 const THREAD_LEFT_AT_KEY = storageKey('easy-baton-thread-left-at');
 const THREAD_RESTORE_MS = 5 * 60_000;
 // 当前标签页的会话和草稿始终一起切换，断线重连时不采用其他窗口的新选择。
-let rememberedThreadId = localStorage.getItem(ACTIVE_THREAD_STORAGE_KEY);
-const leftAt = Number(localStorage.getItem(THREAD_LEFT_AT_KEY));
-let expiredThreadId = null;
-// 仅在新页面启动时判断。超时先按新会话准备输入框和模型，避免把新消息写进旧草稿。
-if (rememberedThreadId && leftAt > 0 && Date.now() - leftAt >= THREAD_RESTORE_MS && !hasThreadDraft(rememberedThreadId)) {
-  expiredThreadId = rememberedThreadId;
-  rememberedThreadId = null;
+let rememberedThreadId, leftAt, expiredThreadId;
+function readThreadSelection() {
+  rememberedThreadId = agentStorage.getItem(ACTIVE_THREAD_STORAGE_KEY);
+  leftAt = Number(agentStorage.getItem(THREAD_LEFT_AT_KEY));
+  expiredThreadId = null;
+  // 超时先按新会话准备输入框和模型，避免把新消息写进旧草稿。
+  if (rememberedThreadId && leftAt > 0 && Date.now() - leftAt >= THREAD_RESTORE_MS && !hasThreadDraft(rememberedThreadId)) {
+    expiredThreadId = rememberedThreadId;
+    rememberedThreadId = null;
+  }
 }
+readThreadSelection();
 
 // 后台页面可能被直接回收。仍在内存时切回来只清掉离开时间，不切换会话。
 function recordThreadVisibility(hidden) {
-  if (!rememberedThreadId || localStorage.getItem(ACTIVE_THREAD_STORAGE_KEY) !== rememberedThreadId) return;
-  if (hidden) localStorage.setItem(THREAD_LEFT_AT_KEY, String(Date.now()));
-  else localStorage.removeItem(THREAD_LEFT_AT_KEY);
+  if (!rememberedThreadId || agentStorage.getItem(ACTIVE_THREAD_STORAGE_KEY) !== rememberedThreadId) return;
+  if (hidden) agentStorage.setItem(THREAD_LEFT_AT_KEY, String(Date.now()));
+  else agentStorage.removeItem(THREAD_LEFT_AT_KEY);
 }
 document.addEventListener('visibilitychange', () => recordThreadVisibility(document.hidden));
 window.addEventListener('pagehide', () => recordThreadVisibility(true));
@@ -52,13 +56,39 @@ const titleRequests = new Map();
 const expandedByDefault = new Set(['__pinned__']);
 // “展开全部”只在当前页面生效，列表刷新和切换会话不重置。
 const fullThreadLists = new Set();
-const sidebarProjectExpansion = (() => {
+let sidebarProjectExpansion = readProjectExpansion();
+function readProjectExpansion() {
   try {
-    return JSON.parse(localStorage.getItem(SIDEBAR_PROJECT_EXPANSION_KEY) || '{}')
+    return JSON.parse(agentStorage.getItem(SIDEBAR_PROJECT_EXPANSION_KEY) || '{}')
   } catch {
     return{}
   }
-})();
+}
+
+export function leaveAgentThreads() {
+  recordThreadVisibility(true);
+  invalidateThreadSummaries();
+  resetActiveThreadSync();
+  beginComposerDraft();
+  closeComposerAutocomplete();
+  clearConversationRuntime();
+  setActiveTurnId('');
+  titleRequests.clear();
+}
+
+export function restoreAgentThreads() {
+  readThreadSelection();
+  removedWorkspaces = readRemovedWorkspaces();
+  sidebarProjectExpansion = readProjectExpansion();
+  sidebarActiveTurns.clear();
+  expandedByDefault.clear();
+  expandedByDefault.add('__pinned__');
+  fullThreadLists.clear();
+  resetReviewState();
+  renderThreadTitle();
+  $('#threadList').replaceChildren();
+  $('.sidebar-scroll').scrollTop = 0;
+}
 
 function clearConversationRuntime() {
   if (!$('#sideChatPanel').hidden) setSidePanelOpen(false);
@@ -83,11 +113,11 @@ function rememberActiveThread(id) {
   expiredThreadId = null;
   rememberedThreadId = id;
   if (id) {
-    localStorage.setItem(ACTIVE_THREAD_STORAGE_KEY, String(id));
+    agentStorage.setItem(ACTIVE_THREAD_STORAGE_KEY, String(id));
     recordThreadVisibility(document.hidden);
   } else {
-    localStorage.removeItem(ACTIVE_THREAD_STORAGE_KEY);
-    localStorage.removeItem(THREAD_LEFT_AT_KEY);
+    agentStorage.removeItem(ACTIVE_THREAD_STORAGE_KEY);
+    agentStorage.removeItem(THREAD_LEFT_AT_KEY);
   }
 }
 
@@ -98,8 +128,9 @@ export async function restoreLastThread() {
   if (!threadId) return;
 
   // 超时后只查运行状态。队列和审批也可能正在等用户处理。
+  const origin = state;
   const metadata = await rpc('thread/read', {threadId, includeTurns: false}).catch(() => null);
-  if (expiredThreadId !== threadId) return;
+  if (origin !== state || expiredThreadId !== threadId) return;
   expiredThreadId = null;
   const thread = metadata?.thread ?? state.threads.find(row => row.id === threadId);
   const pending = state.queues.has(threadId) ||
@@ -108,8 +139,8 @@ export async function restoreLastThread() {
     // 等待期间用户可能已开始输入，或从搜索结果打开另一条会话。
     if (hasComposerInput() || state.newGroupId !== undefined || $('#conversation').getAttribute('aria-busy') === 'true') return;
     return openThread(threadId, null, {metadata});
-  } else if (thread && localStorage.getItem(ACTIVE_THREAD_STORAGE_KEY) === threadId &&
-      Number(localStorage.getItem(THREAD_LEFT_AT_KEY)) === leftAt) {
+  } else if (thread && agentStorage.getItem(ACTIVE_THREAD_STORAGE_KEY) === threadId &&
+      Number(agentStorage.getItem(THREAD_LEFT_AT_KEY)) === leftAt) {
     rememberActiveThread(null);
   }
 }
@@ -252,13 +283,13 @@ function currentSidebarProjectKey() {
 }
 
 function saveSidebarProjectExpansion() {
-  localStorage.setItem(SIDEBAR_PROJECT_EXPANSION_KEY, JSON.stringify(sidebarProjectExpansion))
+  agentStorage.setItem(SIDEBAR_PROJECT_EXPANSION_KEY, JSON.stringify(sidebarProjectExpansion))
 }
 
 // 工作区由会话列表生成。只记录侧栏的显示偏好，不改变会话或磁盘目录。
 function readRemovedWorkspaces() {
   try {
-    const entries = JSON.parse(localStorage.getItem(REMOVED_WORKSPACES_KEY) || '[]');
+    const entries = JSON.parse(agentStorage.getItem(REMOVED_WORKSPACES_KEY) || '[]');
     return new Map(entries.filter(([key, label]) =>
       typeof key === 'string' && (key.startsWith('/') || key.startsWith('project:')) && typeof label === 'string'));
   } catch {
@@ -271,7 +302,7 @@ function saveWorkspaceVisibility(key, label) {
   if (label) next.set(key, label);
   else if (!next.delete(key)) return;
   try {
-    localStorage.setItem(REMOVED_WORKSPACES_KEY, JSON.stringify([...next]));
+    agentStorage.setItem(REMOVED_WORKSPACES_KEY, JSON.stringify([...next]));
   } catch {
     alert('无法保存工作区列表，请检查浏览器是否允许此网站存储数据。');
     return;
@@ -349,7 +380,7 @@ function renderRemovedWorkspaces() {
 }
 
 window.addEventListener('storage', event => {
-  if (event.key !== REMOVED_WORKSPACES_KEY && event.key !== null) return;
+  if (event.key !== agentKey(REMOVED_WORKSPACES_KEY) && event.key !== null) return;
   removedWorkspaces = readRemovedWorkspaces();
   renderThreads();
   if ($('#folderDialog').open) renderRemovedWorkspaces();

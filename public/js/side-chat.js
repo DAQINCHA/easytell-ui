@@ -10,7 +10,7 @@ import { showReplyImages } from './reply-media.js';
 let current = null;
 
 async function request(chat, action, extra = {}) {
-  const response = await fetch(apiPath('/api/side-chat'), {
+  const response = await fetch(chat.endpoint, {
     method: 'POST', headers: {'content-type':'application/json'},
     body: JSON.stringify({action, threadId:chat.threadId, sessionId:chat.key, ...extra}),
     keepalive: action === 'close'
@@ -72,7 +72,7 @@ export function openSideChat(initial = '') {
   }
   setSidePanelOpen(true, false);
   setSidePanelView('side-chat', '旁聊');
-  if (!current) current = {threadId, cwd:state.active.cwd, key:null, opening:false, busy:false};
+  if (!current) current = {threadId, cwd:state.active.cwd, endpoint:apiPath('/api/side-chat'), key:null, opening:false, busy:false};
   if (initial) field.value = initial;
   const chat = current;
   syncInput();

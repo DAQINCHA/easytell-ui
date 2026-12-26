@@ -1,4 +1,4 @@
-import { apiPath } from './access.js';
+import { agentFetch } from "./access.js";
 import { $, formatAge, state, toast } from './context.js';
 import { agentMessageText } from '../rendering.js';
 import { openThread, stopHistoryAnchor } from './history.js';
@@ -141,7 +141,7 @@ export function initThreadSearch(openArchives) {
       const before = list.childElementCount;
       try {
         do {
-          const response = await fetch(apiPath('/api/threads/search'), {
+          const response = await agentFetch('/api/threads/search', {
             method:'POST', signal, cache:'no-store', headers:{'Content-Type':'application/json'},
             body:JSON.stringify({query, cursor})
           });

@@ -13,6 +13,7 @@ import { shortPath } from "./threads.js";
 const reviewPreferences = createReviewPreferences(JSON.parse(localStorage.getItem('easy-baton-review-preferences') || '{}'));
 let reviewPatchState = 'undo';
 let reviewFrame = null;
+export let applyingPatch = false;
 
 function resetReviewState() {
   state.turnDiffs.clear();
@@ -134,7 +135,8 @@ function renderChanges() {
 
 async function applyActiveReviewPatch() {
   const review = state.activeReview;
-  if (!review?.turnId || !state.active?.id) return;
+  if (applyingPatch || !review?.turnId || !state.active?.id) return;
+  applyingPatch = true;
   const action = reviewPatchState, button = $('#reviewPatch');
   button.disabled = true;
   button.innerHTML = codexIcon('loaderCircle', 'review-loading');
@@ -150,6 +152,7 @@ async function applyActiveReviewPatch() {
   } catch (error) {
     toast(error.message)
   } finally {
+    applyingPatch = false;
     syncReviewControls(review)
   }
 }

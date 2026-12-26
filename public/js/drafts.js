@@ -1,8 +1,9 @@
+import { agentKey } from './access.js';
 import { $, state, toast } from './context.js';
 import { incompleteAttachment, mergeWithdrawnDraft, readUserInput, uploadName } from './attachments.js';
 
 const prefix = 'easy-baton-draft:';
-const threadKey = id => prefix + 'thread:' + id;
+const threadKey = id => agentKey(prefix + 'thread:' + id);
 const unsaved = new Map();
 let activeKey, lastValue, saveTimer;
 
@@ -82,7 +83,7 @@ export function hasThreadDraft(threadId) {
 
 export function restoreDraft(threadId, cwd) {
   flush();
-  activeKey = threadId ? threadKey(threadId) : prefix + (cwd ? 'workspace:' + cwd : 'projectless');
+  activeKey = threadId ? threadKey(threadId) : agentKey(prefix + (cwd ? 'workspace:' + cwd : 'projectless'));
   const draft = parseDraft(read(activeKey));
   $('#prompt').value = draft.text;
   state.composerMentions = draft.mentions;

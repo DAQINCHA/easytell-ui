@@ -1,9 +1,9 @@
-import {config} from "./access.js";
+import { agentStorage, config } from "./access.js";
 import { codexIcon } from "../codex-icons.js";
 import { formatAge, uiError } from "../i18n.js";
 
 const $ = (s) => document.querySelector(s);
-const state = {
+const initialState = () => ({
   library: {pins: [], branches: [], templates: []},
   queues: new Map(),
   imageViewerReturnFocus: null,
@@ -18,8 +18,8 @@ const state = {
   selectedModel: '',
   workspaceContext: null,
   projectless: false,
-  planMode: localStorage.getItem('webui-plan') === 'true',
-  permissionMode: localStorage.getItem('easy-baton-permission-mode') || 'default',
+  planMode: config.capabilities.plan && agentStorage.getItem('webui-plan') === 'true',
+  permissionMode: agentStorage.getItem('easy-baton-permission-mode') || 'default',
   permissionProfiles: [],
   composerMentions: [],
   turnWindow: null,
@@ -38,7 +38,15 @@ const state = {
   account: null,
   connected: false,
   config
-};
+});
+
+let state = initialState();
+
+export function resetAgentState() {
+  const {templates} = state.library;
+  state = initialState();
+  state.library.templates = templates;
+}
 
 const icons = {
   chevron: codexIcon('chevronRight', 'activity-chevron'),

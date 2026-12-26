@@ -1,5 +1,7 @@
 import { initAgent } from "./js/agent.js";
-import { config } from "./js/access.js";
+import { agentStorage, config, selectAgent } from "./js/access.js";
+import { captureDraft } from "./js/drafts.js";
+import { resetAgentQuestions } from "./js/questions.js";
 import { handleImageError } from "./js/reply-media.js";
 import { initTeamSettings } from "./js/team-settings.js";
 import { initTeamGroups } from "./js/team-groups.js";
@@ -16,13 +18,14 @@ import {
 } from "./js/sync.js";
 import { brandMark } from "./brand.js";
 import { hydrateCodexIcons } from "./codex-icons.js";
-import { connect, rpc, setStatus } from "./js/bridge.js";
-import { compactThread, handlePromptInput, handlePromptKeydown, submitPrompt } from "./js/composer.js";
-import { $, state, toast } from "./js/context.js";
+import { connect, disconnect, pendingEdits, rpc, setStatus } from "./js/bridge.js";
+import { compactThread, handlePromptInput, handlePromptKeydown, submitPrompt, submitting } from "./js/composer.js";
+import { $, resetAgentState, state, toast } from "./js/context.js";
 import {
   closeModelMenu,
   closePermissionMenu,
   renderContextUsage,
+  resetAgentModels,
   setPermissionMode,
   syncModelLabel,
   syncPermissionControl,
@@ -39,6 +42,7 @@ import {
   openImageViewer,
   openReviewPanel,
   openUtilityPanel,
+  resetAgentPanels,
   setMobileSidebarOpen,
   setSidePanelOpen,
   setSidePanelView,
@@ -51,6 +55,7 @@ import { openVideoLink } from "./js/videos.js";
 import { initMessageRail } from "./js/message-rail.js";
 import {
   applyActiveReviewPatch,
+  applyingPatch,
   renderChanges,
   reviewPreferences,
   saveReviewPreferences
@@ -60,10 +65,11 @@ import {
   initToolsMenu,
   loadAccount,
   loadAccountUsage,
+  resetAgentSettings,
   scheduleAccountUsageRefresh,
   toggleAccountMenu
 } from "./js/settings.js";
-import { regenerateTitle, startNewTask } from "./js/threads.js";
+import { leaveAgentThreads, regenerateTitle, restoreAgentThreads, startNewTask } from "./js/threads.js";
 import {
   closeWorkspaceMenu,
   folderBrowse,
@@ -311,23 +317,45 @@ addEventListener('keydown', e => {
 });
 addEventListener('resize', syncOverlayPanelMode);
 
+function switchAgent(entry) {
+  if (submitting || pendingEdits || applyingPatch) return toast('请等当前操作提交完成再切换');
+  captureDraft();
+  disconnect();
+  clearTimeout(threadListTimer);
+  closeWorkspaceMenu();
+  leaveAgentThreads();
+  resetAgentQuestions();
+  resetAgentModels();
+  resetAgentSettings();
+  $('#taskBanners').replaceChildren();
+  $('#toast').classList.remove('show');
+
+  selectAgent(entry);
+  resetAgentState();
+  resetAgentPanels();
+  restoreAgentThreads();
+  syncTaskNotifySettings();
+  startAgent();
+}
+
 function boot() {
-  syncOverlayPanelMode();
-  state.config = config;
-  initAgent();
-  setStatus('connecting', '正在连接 ' + config.agent.name);
   if (config.teamManagement) initTeamSettings();
-  if (config.team) {
-    initTeamGroups();
-    if (!config.workspaceId) {
-      $('#app').inert = true;
-      $('#teamNotice').textContent = '暂无可用的工作区。管理员添加后，这里会自动打开。';
-      $('#teamNotice').hidden = false;
-      connect();
-      return;
-    }
+  if (config.team) initTeamGroups();
+  startAgent();
+}
+
+function startAgent() {
+  syncOverlayPanelMode();
+  initAgent(switchAgent);
+  setStatus('connecting', '正在连接 ' + config.agent.name);
+  if (config.team && !config.workspaceId) {
+    $('#app').inert = true;
+    $('#teamNotice').textContent = '暂无可用的工作区。管理员添加后，这里会自动打开。';
+    $('#teamNotice').hidden = false;
+    connect();
+    return;
   }
-  const savedProject = config.team ? null : localStorage.getItem('easy-baton-project');
+  const savedProject = config.team ? null : agentStorage.getItem('easy-baton-project');
   syncPermissionControl();
   setWorkspace(config.projectless || savedProject === '~' ? null : savedProject || config.defaultCwd || '.');
   refreshComposerPlaceholder();

@@ -1,3 +1,4 @@
+import { agentKey, agentStorage } from "./access.js";
 import { codexIcon } from "../codex-icons.js";
 import { notificationThread, taskNotificationThread, waitingStates } from "../codex-surfaces.js";
 import { rpc } from "./bridge.js";
@@ -41,16 +42,16 @@ function playSound(failed) {
 export function syncTaskNotifySettings() {
   const banner = $('#notifyBanner'), sound = $('#notifySound'), system = $('#notifySystem');
   const supported = (nativeNotifications || window.isSecureContext) && typeof window.Notification?.requestPermission === 'function';
-  banner.checked = localStorage.getItem(preferenceKeys.notifyBanner) !== 'false';
+  banner.checked = agentStorage.getItem(preferenceKeys.notifyBanner) !== 'false';
   sound.disabled = $('#previewSound').disabled = !AudioEngine;
-  sound.checked = !sound.disabled && localStorage.getItem(preferenceKeys.notifySound) !== 'false';
+  sound.checked = !sound.disabled && agentStorage.getItem(preferenceKeys.notifySound) !== 'false';
   if (!sound.checked && audio && $('#notificationOptions').hidden) {
     void audio.close().catch(() => {});
     audio = null;
   }
   if (!AudioEngine) $('#notifySoundHint').textContent = '此浏览器不支持提示音';
   system.disabled = !supported || Notification.permission === 'denied';
-  system.checked = supported && Notification.permission === 'granted' && localStorage.getItem(preferenceKeys.notifySystem) !== 'false';
+  system.checked = supported && Notification.permission === 'granted' && agentStorage.getItem(preferenceKeys.notifySystem) !== 'false';
   $('#notifySystemHint').textContent = !nativeNotifications && !window.isSecureContext ? '需要通过 HTTPS 或本机地址访问'
     : !supported ? '此浏览器不支持系统通知'
     : system.disabled && nativeNotifications ? '请在 Mac 系统设置的「通知」中允许 Easy Baton 发送通知'
@@ -89,7 +90,7 @@ export function initTaskNotifications() {
         if (!input.checked) status.textContent = nativeNotifications ? '未获得 Mac 通知权限。' : '未获得浏览器通知权限。';
       }
       if (id === 'notifySound' && input.checked) void unlockSound().catch(audioError);
-      try { localStorage.setItem(key, String(input.checked)) }
+      try { agentStorage.setItem(key, String(input.checked)) }
       catch { status.textContent = '无法保存设置，请检查浏览器存储权限。' }
       syncTaskNotifySettings();
     };
@@ -100,7 +101,7 @@ export function initTaskNotifications() {
   document.addEventListener('pointerup', enableAudioOnGesture, true);
   document.addEventListener('keydown', enableAudioOnGesture, true);
   window.addEventListener('storage', event => {
-    if (!event.key || Object.values(preferenceKeys).includes(event.key)) syncTaskNotifySettings();
+    if (!event.key || Object.values(preferenceKeys).map(agentKey).includes(event.key)) syncTaskNotifySettings();
   });
   syncTaskNotifySettings();
 }
@@ -151,14 +152,15 @@ function showBanner(thread, label, kind, pendingId) {
 // 同一个事件会广播到每个标签页。仅记最近的编号，让前台页面优先处理。
 const recentNotices = new Set();
 function claimNotice(id) {
-  if (recentNotices.has(id)) return false;
-  recentNotices.add(id);
+  const scopedId = agentKey(id);
+  if (recentNotices.has(scopedId)) return false;
+  recentNotices.add(scopedId);
   if (recentNotices.size > 32) recentNotices.delete(recentNotices.values().next().value);
   const key = 'easy-baton-notified-turns';
   try {
-    const recent = JSON.parse(localStorage.getItem(key) || '[]');
+    const recent = JSON.parse(agentStorage.getItem(key) || '[]');
     if (recent.includes(id)) return false;
-    localStorage.setItem(key, JSON.stringify([...recent.slice(-31), id]));
+    agentStorage.setItem(key, JSON.stringify([...recent.slice(-31), id]));
   } catch {}
   return true;
 }
@@ -176,11 +178,12 @@ function cachedThread(threadId) {
 }
 
 export async function notifyPending(threadId, kind, id, stillPending) {
+  const origin = state;
   if (!$('#notifyBanner').checked || state.sideTasks.has(threadId)) return;
   const thread = await notificationThread(threadId, rpc, cachedThread(threadId));
-  if (!thread) return;
+  if (origin !== state || !thread) return;
   scheduleNotice(() => {
-    if (!$('#notifyBanner').checked || state.sideTasks.has(threadId) || !stillPending() || !claimNotice(id)) return;
+    if (origin !== state || !$('#notifyBanner').checked || state.sideTasks.has(threadId) || !stillPending() || !claimNotice(id)) return;
     showBanner(thread, waitingStates[kind].label + ' · ' + threadWorkspaceName(thread), kind, id);
   });
 }
@@ -192,17 +195,18 @@ export function clearPendingBanner(id) {
 }
 
 export async function notifyTaskCompleted(params) {
+  const origin = state;
   const {threadId, turn} = params;
   if ($('#taskNotifications').dataset.enabled !== 'true' || state.sideTasks.has(threadId)) return;
   const thread = await taskNotificationThread(params, rpc, cachedThread(threadId));
-  if (!thread) return;
+  if (origin !== state || !thread) return;
   const id = thread.id + ':' + turn.id;
   const failed = turn.status === 'failed';
   const workspace = threadWorkspaceName(thread);
   const label = (failed ? '任务失败' : '任务完成') + ' · ' + workspace;
   const title = thread.name?.trim() || '新对话';
   scheduleNotice(() => {
-    if ($('#taskNotifications').dataset.enabled !== 'true' || state.sideTasks.has(threadId) || !claimNotice(id)) return;
+    if (origin !== state || $('#taskNotifications').dataset.enabled !== 'true' || state.sideTasks.has(threadId) || !claimNotice(id)) return;
     if ($('#notifySound').checked) {
       try { playSound(failed) } catch {}
     }
@@ -213,7 +217,7 @@ export async function notifyTaskCompleted(params) {
         notice.onclick = () => {
           notice.close();
           window.focus();
-          visitThread(threadId);
+          if (origin.config.agent.id === state.config.agent.id) visitThread(threadId);
         };
         return;
       } catch {}

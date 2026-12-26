@@ -1,4 +1,4 @@
-import { apiPath, config } from './access.js';
+import { agentFetch, agentStorage, config } from "./access.js";
 import { currentFolder } from './team-groups.js';
 import { compactBlockReason, currentQueue, enqueueDraft, renderQueue, syncCompactHint } from "./queue.js";
 import { customCommands, openSkills, workspaceSkills } from "./shortcuts.js";
@@ -43,7 +43,7 @@ import { upsertItem } from "./timeline.js";
 import { openFolderPicker, refreshComposerPlaceholder } from "./workspace.js";
 
 const autocompleteState = {match: null, items: [], selected: 0, requestId: 0, message: '', pending: null};
-const slashCommandCatalog = [
+const slashCommandCatalog = () => [
   {id: 'skills', title: '技能', description: '浏览全部技能，也可直接输入 /技能名', icon: 'wrench'},
   {
     id: 'plan', title: '计划模式', icon: 'list',
@@ -148,7 +148,7 @@ async function searchMentionSuggestions(match) {
   autocompleteState.message = '正在搜索文件…';
   renderComposerAutocomplete();
   try {
-    const response = await fetch(apiPath(`/api/files/search?cwd=${encodeURIComponent(cwd)}&query=${encodeURIComponent(query)}`), {cache: 'no-store'}), data = await response.json();
+    const response = await agentFetch(`/api/files/search?cwd=${encodeURIComponent(cwd)}&query=${encodeURIComponent(query)}`, {cache: 'no-store'}), data = await response.json();
     if (!response.ok) throw new Error(data.error || '文件搜索暂不可用');
     if (requestId !== autocompleteState.requestId || autocompleteState.match?.type !== 'mention' || autocompleteState.match.query !== match.query) return;
     const files = (data.items || []).map(item => {
@@ -175,7 +175,7 @@ async function searchMentionSuggestions(match) {
 }
 
 function slashSuggestions(query, skills = []) {
-  const items = [...slashCommandCatalog, ...customCommands(), ...skills];
+  const items = [...slashCommandCatalog(), ...customCommands(), ...skills];
   if (!query) return items;
   const rank = item => {
     const command = (item.command || item.id).toLowerCase();
@@ -257,7 +257,7 @@ function moveComposerAutocomplete(delta) {
 
 function setPlanMode(active) {
   state.planMode = Boolean(active);
-  localStorage.setItem('webui-plan', String(state.planMode));
+  agentStorage.setItem('webui-plan', String(state.planMode));
   refreshComposerPlaceholder();
   syncPermissionControl();
   renderQueue()
@@ -480,7 +480,7 @@ async function uploadAttachment(file, item, draftId) {
   if (!current()) return;
   item.controller = new AbortController();
   try {
-    const response = await fetch(apiPath(`/api/files/upload?name=${encodeURIComponent(item.title)}`), {
+    const response = await agentFetch(`/api/files/upload?name=${encodeURIComponent(item.title)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/octet-stream' },
       body: file,
@@ -576,7 +576,7 @@ async function startConversation(cwd) {
   $('#conversation').replaceChildren();
 }
 
-let submitting = false;
+export let submitting = false;
 // 答案始终按纯文本处理，不借用主输入框，也不把回答排到正在等待它的任务后面。
 export async function sendQuestionAnswer(threadId, sourceTurnId, text) {
   if (submitting) throw new Error('正在发送消息，请稍后重试');
@@ -651,7 +651,7 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
     } else if (id === 'plan' && command[2]) {
       setPlanMode(true);
       text = command[2];
-    } else if (directCommands.has(id) || slashCommandCatalog.some(item => item.id === id)) {
+    } else if (directCommands.has(id) || slashCommandCatalog().some(item => item.id === id)) {
       if (command[2]) return toast('该命令不接受额外内容');
       if (id === 'compact') {
         const reason = compactBlockReason();
