@@ -7,7 +7,8 @@
   "engines": { "node": ">=24" },
   "scripts": {
     "start": "node server.js",
-    "check": "for file in server.js lib/*.js lib/agents/*.js public/*.js public/js/*.js; do node --check \"$file\" || exit 1; done",
+    "backup": "node scripts/backup.js",
+    "check": "for file in server.js lib/*.js lib/agents/*.js public/*.js public/js/*.js scripts/*.js; do node --check \"$file\" || exit 1; done",
     "test": "node --test"
   }
 }

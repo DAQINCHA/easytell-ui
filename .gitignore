@@ -1,11 +1,16 @@
 /data/
+/easy-baton.service
+/backups/
 .env
 .env.*
 secrets/
 *.key
 *.pem
+*.p12
 *.pfx
 *.crt
+*.cer
+*.der
 *.log
 node_modules/
 .DS_Store
