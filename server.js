@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { createApplication } from "./lib/application.js";
+import { createActivityFeed } from "./lib/agent-activity.js";
 import { engines, selectEngines } from "./lib/agents/registry.js";
 import { createAdminLogin } from "./lib/password-store.js";
 import { createTemplateStore } from "./lib/library.js";
@@ -26,6 +27,7 @@ for (const engine of enabled) {
 }
 
 const apps = new Map();
+const activityFeed = enabled.length > 1 ? createActivityFeed() : null;
 // 不允许从另一个 Agent 的普通文件接口绕过生成图的会话归属检查。
 const reservedRoots = engines.flatMap(engine => engine.protectedRoots?.() || []);
 const protectedRoots = () => [...reservedRoots, ...[...apps.values()].flatMap(app => app.protectedRoots())];
@@ -91,7 +93,7 @@ async function shutdown(code = 0) {
 try {
   for (const engine of enabled) {
     const app = createApplication({
-      engine, entrances, appRoot:import.meta.dirname, dataDir:resolve(root, engine.id),
+      engine, entrances, activityFeed, appRoot:import.meta.dirname, dataDir:resolve(root, engine.id),
       admin, templates, port, listeners, protectedRoots, listenTeam:number => listen(number, engine.id),
     });
     apps.set(engine.id, app);

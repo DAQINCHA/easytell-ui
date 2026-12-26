@@ -13,7 +13,7 @@ import { pendingApprovals, rpc } from "./bridge.js";
 import { beginComposerDraft, closeComposerAutocomplete } from "./composer.js";
 import { deleteThreadDraft, hasThreadDraft } from "./drafts.js";
 import { deletePlanAnswers, hasPendingQuestions } from "./questions.js";
-import { clearHistoryControls, openThread, stopHistoryAnchor } from "./history.js";
+import { captureReadingPosition, clearHistoryControls, openThread, stopHistoryAnchor } from "./history.js";
 import { deleteThreadModel, renderContextUsage } from "./models.js";
 import { renderSideFiles, setMobileSidebarOpen, setSidePanelOpen } from "./panels.js";
 import { disposeSideChat } from "./side-chat.js";
@@ -56,6 +56,8 @@ const titleRequests = new Map();
 const expandedByDefault = new Set(['__pinned__']);
 // “展开全部”只在当前页面生效，列表刷新和切换会话不重置。
 const fullThreadLists = new Set();
+// 只在当前标签页内记录每个 Agent 的最后一个视图，不保存正文或 DOM。
+const agentViews = new Map();
 let sidebarProjectExpansion = readProjectExpansion();
 function readProjectExpansion() {
   try {
@@ -65,7 +67,34 @@ function readProjectExpansion() {
   }
 }
 
+function sidebarPosition() {
+  const sidebar = $('.sidebar-scroll');
+  if (!sidebar.scrollTop) return null;
+  const top = sidebar.getBoundingClientRect().top;
+  const row = [...$('#threadList').querySelectorAll('.sidebar-project-threads.expanded > .thread-item')].find(node => {
+    const rect = node.getBoundingClientRect();
+    return rect.height && rect.bottom > top && rect.top < top + sidebar.clientHeight;
+  });
+  return {top:sidebar.scrollTop, id:row?.dataset.id, offset:row && row.getBoundingClientRect().top - top};
+}
+
+export function restoreSidebarPosition() {
+  const position = state.resumeSidebar;
+  if (!position) return;
+  state.resumeSidebar = null;
+  const sidebar = $('.sidebar-scroll');
+  if (sidebar.scrollTop) return;
+  const row = position.id && $('#threadList').querySelector(`.sidebar-project-threads.expanded > .thread-item[data-id="${CSS.escape(position.id)}"]`);
+  const rect = row && row.getBoundingClientRect();
+  sidebar.scrollTop = rect?.height ? rect.top - sidebar.getBoundingClientRect().top - position.offset : position.top;
+}
+
 export function leaveAgentThreads() {
+  agentViews.set(state.config.agent.id, {
+    position:state.resumePosition || captureReadingPosition(),
+    sidebar:state.resumeSidebar || sidebarPosition(),
+    expanded:[...expandedByDefault], full:[...fullThreadLists],
+  });
   recordThreadVisibility(true);
   invalidateThreadSummaries();
   resetActiveThreadSync();
@@ -78,16 +107,29 @@ export function leaveAgentThreads() {
 
 export function restoreAgentThreads() {
   readThreadSelection();
+  const view = agentViews.get(state.config.agent.id);
+  state.resumePosition = view?.position?.threadId === (rememberedThreadId || expiredThreadId) ? view?.position : null;
+  state.resumeSidebar = view?.sidebar || null;
   removedWorkspaces = readRemovedWorkspaces();
   sidebarProjectExpansion = readProjectExpansion();
   sidebarActiveTurns.clear();
   expandedByDefault.clear();
   expandedByDefault.add('__pinned__');
   fullThreadLists.clear();
+  for (const key of view?.expanded || []) expandedByDefault.add(key);
+  for (const key of view?.full || []) fullThreadLists.add(key);
   resetReviewState();
   renderThreadTitle();
   $('#threadList').replaceChildren();
   $('.sidebar-scroll').scrollTop = 0;
+}
+
+// 通知直达覆盖上次停留的位置，即使通知和旧锚点属于同一会话也要跟进到最新消息。
+export function setAgentThreadTarget(threadId) {
+  if (!threadId) return;
+  state.resumePosition = null;
+  state.resumeSidebar = null;
+  rememberActiveThread(threadId);
 }
 
 function clearConversationRuntime({keepPanel = false} = {}) {
@@ -112,6 +154,7 @@ function clearConversationRuntime({keepPanel = false} = {}) {
 }
 
 function rememberActiveThread(id, remember = true) {
+  if (state.resumePosition?.threadId !== id) state.resumePosition = null;
   expiredThreadId = null;
   rememberedThreadId = id;
   if (id) {
@@ -125,7 +168,7 @@ function rememberActiveThread(id, remember = true) {
 
 export async function restoreLastThread() {
   if (state.active) return;
-  if (rememberedThreadId) return openThread(rememberedThreadId);
+  if (rememberedThreadId) return openThread(rememberedThreadId, null, {position:state.resumePosition});
   const threadId = expiredThreadId;
   if (!threadId) return;
 
@@ -140,7 +183,7 @@ export async function restoreLastThread() {
   if (thread?.status?.type === 'active' || pending) {
     // 等待期间用户可能已开始输入，或从搜索结果打开另一条会话。
     if (hasComposerInput() || state.newGroupId !== undefined || $('#conversation').getAttribute('aria-busy') === 'true') return;
-    return openThread(threadId, null, {metadata});
+    return openThread(threadId, null, {metadata, position:state.resumePosition});
   } else if (thread) {
     rememberActiveThread(null, agentStorage.getItem(ACTIVE_THREAD_STORAGE_KEY) === threadId &&
       Number(agentStorage.getItem(THREAD_LEFT_AT_KEY)) === leftAt);

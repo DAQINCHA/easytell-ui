@@ -7,7 +7,7 @@ import { scheduleDraftSave } from "./drafts.js";
 import { $, hasComposerInput, scrollBottom, state, toast } from "./context.js";
 import { finishConversationRead, historyPage, nearConversationBottom, restoreRecentTurns, subscribeToLoadedThread } from "./history.js";
 import { updateContextUsage } from "./models.js";
-import { currentSidebarProjectKey, renderThreads, renderThreadTitle, sidebarProjectKey, titleOf } from "./threads.js";
+import { currentSidebarProjectKey, renderThreads, renderThreadTitle, restoreSidebarPosition, sidebarProjectKey, titleOf } from "./threads.js";
 import { restoreQuestions } from "./questions.js";
 import { ensureTurnTimeline, renderTurn } from "./timeline.js";
 
@@ -57,6 +57,7 @@ async function loadThreadSummaries({reuseOlder = false} = {}) {
     listed.push(thread);
   }
   applyThreadSummaries(listed, listedIds);
+  restoreSidebarPosition();
 }
 
 function applyThreadSummaries(listed, listedIds) {

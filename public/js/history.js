@@ -148,7 +148,73 @@ export function restoreRecentTurns({turns, nextCursor}) {
   setActiveTurnId(latest?.status === 'inProgress' ? latest.id : '');
 }
 
-async function readOpeningPage(threadId, signal, knownMetadata) {
+export function captureReadingPosition() {
+  const root = $('#conversation'), thread = state.active;
+  if (!thread?.turns?.length || nearConversationBottom(root) || root.getAttribute('aria-busy') === 'true') return null;
+  const top = root.getBoundingClientRect().top;
+  const row = [...root.children].find(node =>
+    (node.dataset.turnId || node.dataset.userTurnId) && node.getBoundingClientRect().bottom > top);
+  if (!row) return null;
+  const turnId = row.dataset.turnId || row.dataset.userTurnId;
+  const index = thread.turns.findIndex(turn => turn.id === turnId);
+  if (index < 0) return null;
+  const position = {
+    threadId:thread.id, turnId, entryId:thread.turns[index].nativeEntryId,
+    user:!!row.dataset.userTurnId, distance:thread.turns.length - index,
+    offset:row.getBoundingClientRect().top - top,
+  };
+  // 一轮里可能有很长的工具输出。优先定位可见的那条消息，消息编号变了再按整轮定位。
+  for (const [id, item] of state.items) {
+    if (!row.contains(item)) continue;
+    const rect = item.getBoundingClientRect();
+    if (rect.bottom <= top || rect.top >= top + root.clientHeight) continue;
+    position.itemId = id;
+    position.itemOffset = rect.top - top;
+    break;
+  }
+  return position;
+}
+
+function restoreReadingPosition(root, position, thread) {
+  const turn = thread.turns?.find(turn => turn.id === position.turnId);
+  if (!turn || (position.entryId && turn.nativeEntryId !== position.entryId)) return false;
+  const row = position.user
+    ? root.querySelector(`:scope > [data-user-turn-id="${CSS.escape(position.turnId)}"]`)
+    : state.turns.get(position.turnId);
+  if (!row?.isConnected) return false;
+  const item = state.items.get(position.itemId);
+  const exact = item && row.contains(item);
+  const anchor = exact ? item : row;
+  const offset = exact ? position.itemOffset : position.offset;
+  root.scrollTop += anchor.getBoundingClientRect().top - root.getBoundingClientRect().top - offset;
+  state.historyScrollTop = root.scrollTop;
+  state.readingHistory = !nearConversationBottom(root);
+  if (state.readingHistory) preserveHistoryAnchor(root, anchor, root.querySelectorAll('img, .reply-videos'));
+  return true;
+}
+
+// 只补到原来读过的那一页。允许切走后又新增几轮，游标重复、位置失效或达到预算就停止。
+const MAX_RESUME_TURNS = 200;
+async function readToPosition(threadId, page, position, signal) {
+  if (position.distance > MAX_RESUME_TURNS) return;
+  const budget = Math.min(position.distance + 2 * DEFAULT_TURN_PAGE_SIZE, MAX_RESUME_TURNS);
+  const cursors = new Set(), ids = new Set(page.turns.map(turn => turn.id));
+  while (page.nextCursor && !ids.has(position.turnId) && ids.size < budget && cursors.size < 8) {
+    const cursor = page.nextCursor;
+    if (signal.aborted || cursors.has(cursor)) break;
+    cursors.add(cursor);
+    const limit = Math.min(25, budget - ids.size);
+    const older = await historyPage(threadId, cursor, 'full', {limit, signal}).catch(() => null);
+    if (!older || signal.aborted) break;
+    const rows = older.turns.filter(turn => !ids.has(turn.id));
+    if (!rows.length) break;
+    for (const row of rows) ids.add(row.id);
+    page.turns.unshift(...rows);
+    page.nextCursor = older.nextCursor;
+  }
+}
+
+async function readOpeningPage(threadId, signal, knownMetadata, position) {
   const [metadata, page] = await Promise.all([
     knownMetadata ?? rpc('thread/read', {threadId, includeTurns: false}, signal),
     historyPage(threadId, null, 'full', {signal}).catch(() => null)
@@ -156,6 +222,7 @@ async function readOpeningPage(threadId, signal, knownMetadata) {
   if (signal.aborted) return null;
   if (!page?.turns.length && metadata.thread.turns?.length) return metadata;
   if (!page) return rpc('thread/read', {threadId, includeTurns: true}, signal);
+  if (position) await readToPosition(threadId, page, position, signal);
   return {thread: {...metadata.thread, turns: page.turns}, nextCursor: page.nextCursor};
 }
 
@@ -345,7 +412,9 @@ export function openBranch(thread) {
   scheduleActiveThreadSync();
 }
 
-async function openThread(id, fallbackSummary = null, {scrollToEnd = true, sidebarRow, metadata} = {}) {
+async function openThread(id, fallbackSummary = null, {scrollToEnd = true, sidebarRow, metadata, position} = {}) {
+  if (position?.threadId !== id) position = null;
+  if (!position) state.resumePosition = null;
   setMobileSidebarOpen(false);
   const listedSummary = state.threads.find(x => x.id === id), summary = listedSummary || fallbackSummary;
   const openingName = summary?.name;
@@ -360,7 +429,7 @@ async function openThread(id, fallbackSummary = null, {scrollToEnd = true, sideb
     // 摘要失败时继续使用完整记录，不让预览阻塞加载。
     void showOpeningMessages(id, root, signal).catch(() => {});
   }
-  const opening = readOpeningPage(id, signal, metadata);
+  const opening = readOpeningPage(id, signal, metadata, position);
   if (!deferred) {
     rememberActiveThread(id);
     if (provisional) {
@@ -407,8 +476,12 @@ async function openThread(id, fallbackSummary = null, {scrollToEnd = true, sideb
     for (const request of pendingApprovals.values()) onServerRequest(request);
     addHistoryControl(id, result.nextCursor);
     if (!preview) revealScene(root);
+    state.resumePosition = null;
     if (restore) restore();
-    else if (scrollToEnd) scrollOpenedThreadToBottom();
+    else if (scrollToEnd && !(position && restoreReadingPosition(root, position, thread))) {
+      scrollOpenedThreadToBottom();
+      if (position) toast('未找到上次阅读的位置，已显示最新消息');
+    }
     scheduleActiveThreadSync(0, fromSidebar ? thread.turns?.at(-1) : undefined);
     void subscribeToLoadedThread(thread);
     return true;

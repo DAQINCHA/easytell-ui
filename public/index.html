@@ -70,6 +70,12 @@ __STARTUP__
       <span id="threadReadHint" class="read-hint" role="status" hidden><span class="sr-only">正在加载对话…</span></span>
     </div>
     <div class="top-actions">
+      <button type="button" id="agentActivity" aria-haspopup="dialog" aria-controls="agentActivityPanel" aria-label="Agent 状态" hidden>
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M2 12h5l3.25-8 4 16L17 12h5"/>
+        </svg>
+        <span id="agentActivityLabel"></span><span id="agentActivityCount" hidden></span>
+      </button>
       <label id="agentPicker" class="agent-picker">
         <span class="agent-light" aria-hidden="true"></span><span id="agentLabel">__AGENT__</span>
         <span class="icon-slot" data-icon="chevronDown"></span>
@@ -333,6 +339,11 @@ __STARTUP__
   </aside>
   <div class="panel-resizer" data-resize-panel="right" role="separator" aria-orientation="vertical" aria-label="右侧栏宽度" aria-controls="sidePanel" tabindex="0" title="拖动调整右侧栏宽度，双击恢复默认"></div>
 </div>
+<dialog id="agentActivityPanel" aria-labelledby="agentActivityTitle">
+  <header><strong id="agentActivityTitle">Agent 状态</strong><button type="button" class="icon-button" data-dismiss aria-label="关闭状态面板"><span class="icon-slot" data-icon="x"></span></button></header>
+  <div id="agentActivityList"></div>
+  <div id="agentActivityError" role="status"></div>
+</dialog>
 <div id="taskBanners" aria-live="polite" aria-relevant="additions"></div>
 <dialog class="tool-dialog" id="usageDialog" aria-labelledby="usageTitle">
   <header><strong id="usageTitle">状态与额度</strong><button type="button" data-dismiss>关闭</button></header>

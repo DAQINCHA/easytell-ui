@@ -9,6 +9,8 @@ const initialState = () => ({
   imageViewerReturnFocus: null,
   historyScrollTop: 0,
   readingHistory: false,
+  resumePosition: null,
+  resumeSidebar: null,
   threadListSignature: '',
   events: null,
   rpcId: 1,
@@ -63,7 +65,9 @@ export function hasComposerInput() {
 }
 
 function scrollBottom() {
+  const origin = state, threadId = state.active?.id;
   requestAnimationFrame(() => {
+    if (state !== origin || threadId !== state.active?.id) return;
     const root = $('#conversation');
     if (!state.readingHistory) root.scrollTop = root.scrollHeight;
   });

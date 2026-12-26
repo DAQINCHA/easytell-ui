@@ -1,4 +1,5 @@
-import { agentKey, agentStorage } from "./access.js";
+import { agentKey, agentStorage, config } from "./access.js";
+import { activityThread } from "./agent-activity.js";
 import { codexIcon } from "../codex-icons.js";
 import { notificationThread, taskNotificationThread, waitingStates } from "../codex-surfaces.js";
 import { rpc } from "./bridge.js";
@@ -14,7 +15,19 @@ const preferenceKeys = {
 };
 const AudioEngine = window.AudioContext || window.webkitAudioContext;
 const nativeNotifications = window.Notification?.codexShell === true;
-let audio;
+let audio, openActivityThread;
+
+function sources() {
+  return config.activityFeed && !config.team ? config.entrances : [];
+}
+
+function enabled(source, key) {
+  return localStorage.getItem((source.storagePrefix ?? '') + key) !== 'false';
+}
+
+function needsAudio() {
+  return AudioEngine && ($('#notifySound').checked || sources().some(source => enabled(source, preferenceKeys.notifySound)));
+}
 
 // 浏览器刷新后需要先有一次用户操作，才能在任务完成时直接播放。
 async function unlockSound() {
@@ -45,7 +58,7 @@ export function syncTaskNotifySettings() {
   banner.checked = agentStorage.getItem(preferenceKeys.notifyBanner) !== 'false';
   sound.disabled = $('#previewSound').disabled = !AudioEngine;
   sound.checked = !sound.disabled && agentStorage.getItem(preferenceKeys.notifySound) !== 'false';
-  if (!sound.checked && audio && $('#notificationOptions').hidden) {
+  if (audio && !needsAudio() && $('#notificationOptions').hidden) {
     void audio.close().catch(() => {});
     audio = null;
   }
@@ -58,13 +71,19 @@ export function syncTaskNotifySettings() {
     : system.disabled ? '请在浏览器的网站设置中允许通知'
     : nativeNotifications ? '切换到其他窗口时在 Mac 上提醒'
     : '切换到其他窗口或标签页时提醒';
-  const enabled = banner.checked || sound.checked || system.checked;
-  $('#taskNotifications').dataset.enabled = String(enabled);
-  $('#notifyState').textContent = enabled ? '已开启' : '已关闭';
-  if (!banner.checked) $('#taskBanners').replaceChildren();
+  const anyEnabled = banner.checked || sound.checked || system.checked;
+  $('#taskNotifications').dataset.enabled = String(anyEnabled);
+  $('#notifyState').textContent = anyEnabled ? '已开启' : '已关闭';
+  if (sources().length) {
+    for (const row of [...$('#taskBanners').children]) {
+      const source = sources().find(entry => entry.id === row.dataset.agent);
+      if (!source || !enabled(source, preferenceKeys.notifyBanner)) row.remove();
+    }
+  } else if (!banner.checked) $('#taskBanners').replaceChildren();
 }
 
-export function initTaskNotifications() {
+export function initTaskNotifications(open) {
+  openActivityThread = open;
   if (nativeNotifications) window.addEventListener('codex-shell-permission', syncTaskNotifySettings);
   const status = $('#notifyStatus');
   $('#notificationOptions').addEventListener('toggle', event => {
@@ -98,12 +117,14 @@ export function initTaskNotifications() {
     };
   }
   function enableAudioOnGesture() {
-    if ($('#notifySound').checked && audio?.state !== 'running') void unlockSound().catch(audioError);
+    if (needsAudio() && audio?.state !== 'running') void unlockSound().catch(audioError);
   }
   document.addEventListener('pointerup', enableAudioOnGesture, true);
   document.addEventListener('keydown', enableAudioOnGesture, true);
   window.addEventListener('storage', event => {
-    if (!event.key || Object.values(preferenceKeys).map(agentKey).includes(event.key)) syncTaskNotifySettings();
+    const keys = Object.values(preferenceKeys);
+    if (!event.key || keys.map(agentKey).includes(event.key) ||
+        sources().some(source => keys.some(key => event.key === (source.storagePrefix ?? '') + key))) syncTaskNotifySettings();
   });
   syncTaskNotifySettings();
 }
@@ -116,12 +137,13 @@ function visitThread(id) {
   scrollBottom();
 }
 
-function showBanner(thread, label, kind, pendingId) {
+function showBanner(thread, label, kind, pendingId, source, keep = false) {
   const title = thread.name || thread.preview ? titleOf(thread) : '新对话';
   const icon = waitingStates[kind]?.icon || (kind === 'failed' ? 'triangleAlert' : 'check');
   const list = $('#taskBanners'), row = document.createElement('div');
   row.className = 'task-banner';
   row.dataset.state = kind;
+  if (source) row.dataset.agent = source.id;
   if (pendingId) row.dataset.pendingId = pendingId;
   row.innerHTML = `<button type="button" class="task-banner-open">
     ${codexIcon(icon)}<span><strong></strong><small></small></span>
@@ -129,18 +151,26 @@ function showBanner(thread, label, kind, pendingId) {
   row.querySelector('strong').textContent = label;
   row.querySelector('small').textContent = title;
   row.querySelector('.task-banner-open').title = label + '\n' + title;
-  row.querySelector('.task-banner-open').onclick = () => {
+  let timer;
+  const pause = () => clearTimeout(timer);
+  row.querySelector('.task-banner-open').onclick = async () => {
+    if (source) {
+      // 上传中可能暂时无法切换，保留入口供用户再次点击。
+      keep = true;
+      pause();
+      if (await openActivityThread(source.id, thread.id) !== false) row.remove();
+      return;
+    }
     row.remove();
     visitThread(thread.id);
   };
   row.querySelector('.icon-button').onclick = () => row.remove();
   list.prepend(row);
   if (list.children.length > 3) list.lastElementChild.remove();
-  let timer;
-  const pause = () => clearTimeout(timer);
+  if (keep || (source && pendingId)) return;
   const dismiss = () => {
     pause();
-    timer = setTimeout(() => row.remove(), 7000);
+    if (!keep) timer = setTimeout(() => row.remove(), 7000);
   };
   row.onpointerenter = pause;
   row.onpointerleave = dismiss;
@@ -153,16 +183,17 @@ function showBanner(thread, label, kind, pendingId) {
 
 // 同一个事件会广播到每个标签页。仅记最近的编号，让前台页面优先处理。
 const recentNotices = new Set();
-function claimNotice(id) {
-  const scopedId = agentKey(id);
+function claimNotice(id, source) {
+  const name = 'easy-baton-notified-turns';
+  const key = source ? (source.storagePrefix ?? '') + name : agentKey(name);
+  const scopedId = key + ':' + id;
   if (recentNotices.has(scopedId)) return false;
   recentNotices.add(scopedId);
   if (recentNotices.size > 32) recentNotices.delete(recentNotices.values().next().value);
-  const key = 'easy-baton-notified-turns';
   try {
-    const recent = JSON.parse(agentStorage.getItem(key) || '[]');
+    const recent = JSON.parse(localStorage.getItem(key) || '[]');
     if (recent.includes(id)) return false;
-    agentStorage.setItem(key, JSON.stringify([...recent.slice(-31), id]));
+    localStorage.setItem(key, JSON.stringify([...recent.slice(-31), id]));
   } catch {}
   return true;
 }
@@ -180,6 +211,7 @@ function cachedThread(threadId) {
 }
 
 export async function notifyPending(threadId, kind, id, stillPending) {
+  if (sources().length) return;
   const origin = state;
   if (!$('#notifyBanner').checked) return;
   const thread = await notificationThread(threadId, rpc, cachedThread(threadId));
@@ -190,13 +222,20 @@ export async function notifyPending(threadId, kind, id, stillPending) {
   });
 }
 
-export function clearPendingBanner(id) {
-  for (const row of $('#taskBanners').children) {
-    if (row.dataset.pendingId === id) row.remove();
+export function clearPendingBanner(id, agentId = config.agent.id) {
+  if (sources().length) id = id.replace(/^(request:[^:]+:)(?:null)?:/, '$1undefined:');
+  const entry = activity.get(agentId)?.waiting.get(id);
+  if (entry) {
+    entry.resolved = true;
+    entry.system?.close();
+  }
+  for (const row of [...$('#taskBanners').children]) {
+    if (row.dataset.pendingId === id && (!row.dataset.agent || row.dataset.agent === agentId)) row.remove();
   }
 }
 
 export async function notifyTaskCompleted(params) {
+  if (sources().length) return;
   const origin = state;
   const {threadId, turn} = params;
   if ($('#taskNotifications').dataset.enabled !== 'true') return;
@@ -226,4 +265,98 @@ export async function notifyTaskCompleted(params) {
     }
     if ($('#notifyBanner').checked) showBanner(thread, label, turn.status);
   });
+}
+
+// 摘要覆盖本页所有 Agent。保留每个来源的上一份记录，切换和重连时都不重置。
+const activity = new Map();
+
+function activitySettings(source) {
+  return {
+    banner:enabled(source, preferenceKeys.notifyBanner),
+    sound:AudioEngine && enabled(source, preferenceKeys.notifySound),
+    system:(nativeNotifications || window.isSecureContext) && window.Notification?.permission === 'granted'
+      && enabled(source, preferenceKeys.notifySystem)
+  };
+}
+
+function deliverActivity(source, entry, thread) {
+  if (entry.resolved || !claimNotice(entry.id, source)) return;
+  const {banner, sound, system} = activitySettings(source);
+  const {kind, pendingId} = entry;
+  const failed = kind === 'failed';
+  const action = waitingStates[kind]?.label || (failed ? '任务失败' : '任务完成');
+  const label = [source.name, action, threadWorkspaceName(thread)].join(' · ');
+  if (sound) {
+    try { playSound(failed) } catch {}
+  }
+  if (system && (document.hidden || !document.hasFocus())) {
+    try {
+      const notice = new Notification(label, {
+        body:thread.name?.trim() || '新对话', tag:'baton-' + source.id + '-' + entry.id, silent:true
+      });
+      if (pendingId) entry.system = notice;
+      notice.onclick = async () => {
+        notice.close();
+        if (entry.resolved) return;
+        window.focus();
+        if (await openActivityThread(source.id, thread.id) === false && !entry.resolved &&
+            enabled(source, preferenceKeys.notifyBanner)) showBanner(thread, label, kind, pendingId, source, true);
+      };
+      return;
+    } catch {}
+  }
+  if (banner) showBanner(thread, label, kind, pendingId, source);
+}
+
+async function prepareActivity(source, entry) {
+  if (entry.started || entry.resolved || activity.get(source.id).status !== 'connected') return;
+  entry.started = true;
+  const {banner, sound, system} = activitySettings(source);
+  if (!banner && !sound && !system) return;
+  // 标题来自通知所属的入口，不能按切换后的当前会话或同名 ID 猜测。
+  const thread = await activityThread(source.id, entry.threadId).catch(() => null);
+  if (entry.resolved) return;
+  if (!thread) {
+    // 断网时摘要可能先于标题到达。短暂重试，仍然读不到主会话则不提醒。
+    const delay = [1500, 5000][entry.retries || 0];
+    if (delay) setTimeout(() => {
+      entry.started = false;
+      entry.retries = (entry.retries || 0) + 1;
+      void prepareActivity(source, entry);
+    }, delay);
+    return;
+  }
+  scheduleNotice(() => deliverActivity(source, entry, thread));
+}
+
+export function receiveActivityNotices(message) {
+  const source = sources().find(entry => entry.id === message.agent);
+  if (!source) return;
+  const initial = !activity.has(source.id);
+  if (initial) activity.set(source.id, {waiting:new Map(), recent:new Map()});
+  const feed = activity.get(source.id);
+  feed.status = message.status;
+  const pending = new Set();
+  for (const item of message.waiting) {
+    // 与 events.js 的 requestNoticeId 和 questions.js 的 questionKey 保持一致。
+    const id = item.itemQuestion ? item.id : `request:${item.threadId}:${item.turnId || 'undefined'}:${item.id}`;
+    pending.add(id);
+    if (!feed.waiting.has(id)) feed.waiting.set(id, {id, pendingId:id, threadId:item.threadId, kind:item.kind});
+  }
+  for (const id of feed.waiting.keys()) {
+    if (pending.has(id)) continue;
+    clearPendingBanner(id, source.id);
+    feed.waiting.delete(id);
+  }
+  for (const entry of feed.waiting.values()) if (!entry.started) void prepareActivity(source, entry);
+
+  // 第一次只记住已有完成记录，仍在等待的问题和审批则立即提醒。
+  for (const item of [...message.recent].sort((a, b) => a.at - b.at)) {
+    if (!feed.recent.has(item.id)) {
+      feed.recent.set(item.id, {id:'activity:' + item.id, threadId:item.threadId, kind:item.status, started:initial});
+    }
+    const entry = feed.recent.get(item.id);
+    if (!entry.started) void prepareActivity(source, entry);
+  }
+  while (feed.recent.size > Math.max(64, message.recent.length)) feed.recent.delete(feed.recent.keys().next().value);
 }

@@ -1,6 +1,5 @@
 import {config} from "./access.js";
-import {$, state, toast} from "./context.js";
-import {incompleteAttachment} from "./attachments.js";
+import {$, state} from "./context.js";
 
 export function initAgent(onSelect) {
   const {capabilities, agent, entrances} = config;
@@ -34,8 +33,6 @@ export function initAgent(onSelect) {
     const chosen = entrances.find(row => row.id === select.value);
     select.value = agent.id;
     if (!chosen || chosen.id === agent.id) return;
-    const pending = state.composerMentions.find(incompleteAttachment);
-    if (pending) return toast(pending.error ? "请先移除上传失败的附件" : "请等附件上传完成再切换");
     onSelect(chosen);
   };
 }

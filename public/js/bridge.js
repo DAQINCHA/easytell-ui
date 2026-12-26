@@ -1,4 +1,6 @@
 import { agentFetch, apiPath, config } from './access.js';
+import { updateAgentActivity, setActivityOnline } from './agent-activity.js';
+import { receiveActivityNotices } from './notifications.js';
 import { updateTeamWorkspaces } from './team-groups.js';
 import { discardSentDrafts, renderQueue, syncCompactHint } from "./queue.js";
 import { createBridgeError } from "../bridge-errors.js";
@@ -47,11 +49,15 @@ function connect() {
   state.events?.close();
   const events = new EventSource(apiPath('/api/events'));
   state.events = events;
+  events.onopen = () => {
+    if (events === state.events) setActivityOnline(true);
+  };
   events.onmessage = event => {
     if (events === state.events) handle(JSON.parse(event.data));
   };
   events.onerror = () => {
     if (events !== state.events) return;
+    setActivityOnline(false);
     state.connected = false;
     setStatus('connecting', '正在连接 ' + config.agent.name);
     syncComposerSubmitState();
@@ -84,6 +90,7 @@ export function reconnect() {
 window.addEventListener('online', reconnect);
 window.addEventListener('offline', () => {
   if (!state.events) return;
+  setActivityOnline(false);
   state.connected = false;
   setStatus('connecting', '网络已断开，等待重连');
   syncComposerSubmitState();
@@ -133,6 +140,10 @@ function queueState(row) {
 }
 
 function handle(message) {
+  if (message.type === 'host/activity') {
+    if (updateAgentActivity(message)) receiveActivityNotices(message);
+    return;
+  }
   if (message.type === 'host/workspaces') return updateTeamWorkspaces(message);
   if (message.type === 'host/signedOut') {
     state.events.close();

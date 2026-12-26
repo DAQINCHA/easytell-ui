@@ -1,4 +1,6 @@
 import { initAgent } from "./js/agent.js";
+import { initAgentActivity, refreshAgentActivity } from "./js/agent-activity.js";
+import { incompleteAttachment } from "./js/attachments.js";
 import { config, selectAgent, tabSelection } from "./js/access.js";
 import { captureDraft } from "./js/drafts.js";
 import { resetAgentQuestions } from "./js/questions.js";
@@ -20,7 +22,8 @@ import { brandMark } from "./brand.js";
 import { hydrateCodexIcons } from "./codex-icons.js";
 import { connect, disconnect, pendingEdits, reconnect, rpc, setStatus } from "./js/bridge.js";
 import { compactThread, handlePromptInput, handlePromptKeydown, submitPrompt, submitting } from "./js/composer.js";
-import { $, resetAgentState, state, toast } from "./js/context.js";
+import { $, resetAgentState, scrollBottom, state, toast } from "./js/context.js";
+import { openThread } from "./js/history.js";
 import {
   closeModelMenu,
   closePermissionMenu,
@@ -69,7 +72,7 @@ import {
   scheduleAccountUsageRefresh,
   toggleAccountMenu
 } from "./js/settings.js";
-import { leaveAgentThreads, regenerateTitle, restoreAgentThreads, startNewTask } from "./js/threads.js";
+import { leaveAgentThreads, regenerateTitle, restoreAgentThreads, setAgentThreadTarget, startNewTask } from "./js/threads.js";
 import {
   closeWorkspaceMenu,
   folderBrowse,
@@ -226,7 +229,8 @@ $('#compactContext').onclick = () => {
   $('#usageDialog').close();
   compactThread();
 };
-initTaskNotifications();
+initTaskNotifications(visitAgent);
+initAgentActivity(visitAgent);
 $('#accountLogout').onclick = async() => {
   if (!config.capabilities.account || $('#accountLogout').hidden) return;
   if (!confirm('确定退出登录吗？')) return;
@@ -329,8 +333,35 @@ addEventListener('keydown', e => {
 });
 addEventListener('resize', syncOverlayPanelMode);
 
-function switchAgent(entry) {
-  if (submitting || pendingEdits || applyingPatch) return toast('请等当前操作提交完成再切换');
+// 手动切换与通知跳转共用同一个入口，不能丢弃上传中的文件或待收回的草稿。
+function visitAgent(agentId, threadId) {
+  const same = agentId === config.agent.id;
+  const entry = config.entrances.find(row => row.id === agentId);
+  if (!same && (!entry || config.team)) return false;
+  if ($('dialog[open]')) {
+    toast('请先关闭当前窗口再切换');
+    return false;
+  }
+  if (same && (!threadId || state.active?.id === threadId)) {
+    setMobileSidebarOpen(false);
+    if ($('#sidePanel').getAttribute('aria-modal') === 'true') setSidePanelOpen(false);
+    state.readingHistory = false;
+    scrollBottom();
+    return true;
+  }
+  if (submitting || pendingEdits || applyingPatch) {
+    toast('请等当前操作提交完成再切换');
+    return false;
+  }
+  const pending = state.composerMentions.find(incompleteAttachment);
+  if (pending) {
+    toast(pending.error ? '请先移除上传失败的附件' : '请等附件上传完成再切换');
+    return false;
+  }
+  if (same) {
+    if ($('#sidePanel').getAttribute('aria-modal') === 'true') setSidePanelOpen(false);
+    return openThread(threadId, {id:threadId});
+  }
   captureDraft();
   disconnect();
   clearTimeout(threadListTimer);
@@ -339,15 +370,16 @@ function switchAgent(entry) {
   resetAgentQuestions();
   resetAgentModels();
   resetAgentSettings();
-  $('#taskBanners').replaceChildren();
   $('#toast').classList.remove('show');
 
   selectAgent(entry);
   resetAgentState();
   resetAgentPanels();
   restoreAgentThreads();
+  if (threadId) setAgentThreadTarget(threadId);
   syncTaskNotifySettings();
   startAgent();
+  return true;
 }
 
 function boot() {
@@ -357,7 +389,8 @@ function boot() {
 
 function startAgent() {
   syncOverlayPanelMode();
-  initAgent(switchAgent);
+  initAgent(entry => visitAgent(entry.id));
+  refreshAgentActivity();
   const team = $('#manageTeam');
   team.hidden = !config.teamManagement;
   if (config.teamManagement && !team.onclick) initTeamSettings();
