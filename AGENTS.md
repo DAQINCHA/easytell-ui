@@ -6,6 +6,7 @@
 
 | 位置 | 允许放置的内容 |
 | --- | --- |
+| `test/` | 项目正式属性测试，由 `npm test` 运行。只使用生成的数据，不连接真实 Agent、个人会话库和常驻服务 |
 | 项目根目录 | `server.js`、`package.json`、`AGENTS.md`、`README.md`、`LICENSE`、`.gitignore` 和本机部署配置。其余文档放 `docs/`，维护脚本放 `scripts/`，运行数据只放 `data/` 或配置的私有位置 |
 | `lib/` | 只在本层放 `application.js`，负责连接各模块和处理网页请求。其余服务端代码按下表分组 |
 | `public/` | 唯一网页静态目录。本层只放 `index.html`、`manifest.webmanifest`、`sw.js` 和 `agents/`、`app/`、`shared/`、`assets/` 四个子目录。离线脚本在根路径服务整个站点 |
