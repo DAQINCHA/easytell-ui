@@ -32,10 +32,14 @@
 | --- | --- |
 | `public/` | 两个入口共用的唯一网页目录 |
 | `data/codex/`、`data/pi/` | 各自的登录凭据、团队设置、置顶、分支关系、模板和附件 |
-| `data/pi/sessions/`、`data/pi/index/` | Pi 原生会话及网页索引 |
+| `~/.pi/agent/sessions/` | Pi 管理员与同一账号的终端、默认配置的 Easy-Pi 共用的个人会话，按工作区存放 |
+| `data/pi/sessions/` | Pi 团队会话和早期预览版已经创建的独立会话 |
+| `data/pi/index/` | Pi 的网页归档状态、插入消息标记和附件引用等补充信息 |
 | 当前 Codex CLI 的 `CODEX_HOME` | Codex 会话和 CLI 登录状态 |
 
-新项目不导入旧网页的密码、团队权限和置顶等设置。Pi 使用独立目录，原 Easy-Pi 历史仍在旧入口。Codex 沿用当前 CLI 的会话库，管理员可能看到旧客户端创建的会话，包括旧团队会话。操作这些会话也会影响其他 Codex 客户端。请避免两端同时写同一条对话。备份时保留完整数据目录和 CLI 的状态目录。
+Pi 管理员可以查看允许的工作区内已有的原生会话。打开历史只读原文件，发送消息时 Pi 会在原会话中继续。网页新建的个人会话在发送第一条消息后也能从同一工作区的终端恢复。改名会同步到 Pi，置顶和归档保存在 Easy Baton。原 Easy-Pi 的团队记录、登录密码、置顶和归档设置不会自动导入。
+
+从终端或旧网页切换到 Easy Baton 前，请先等当前任务结束，再刷新页面打开会话。避免多个客户端同时写同一条记录。Codex 仍沿用当前 CLI 的会话库，管理员可能看到旧客户端创建的会话，包括旧团队会话。备份时保留完整数据目录和两个 CLI 的状态目录。
 
 本机直接访问管理员端口可免密。向其他设备开放前应先为每个入口设置独立密码。网页按工作区限制团队的历史与文件浏览。团队共用 Agent 账号与额度，Pi 以及完全访问模式的 Codex 可以按服务账号的权限运行命令。只向可信成员开放。HTTP 直连没有传输加密。
 
@@ -49,6 +53,8 @@
 | `BATON_CODEX_BIN`、`BATON_PI_BIN` | CLI 可执行文件，默认从 PATH 找 `codex`、`pi` |
 | `BATON_CWD` | 初始工作区，默认是本项目。可用 `BATON_CODEX_CWD` 和 `BATON_PI_CWD` 分别指定 |
 | `BATON_WORKSPACE_ROOTS` | 允许浏览的附加目录，冒号分隔。默认包含用户主目录和初始工作区，放在 services 下时附加该目录 |
+| `BATON_PI_WORKSPACE_ROOTS`、`BATON_CODEX_WORKSPACE_ROOTS` | 分别覆盖对应入口的附加目录。相对路径从项目根目录起算。例如 `BATON_PI_WORKSPACE_ROOTS=..:../../blender` 让 Pi 管理员可以使用 services 和同级的 blender。团队仍需单独分配工作区 |
+| `PI_CODING_AGENT_DIR`、`PI_CODING_AGENT_SESSION_DIR` | Pi 管理员沿用原生目录。前者指定 Pi 配置目录，后者直接指定集中存放会话文件的目录，优先级更高。与终端保持一致，勿指向团队目录 |
 | `BATON_REVIEW_ROOT` | Codex 可撤销、重新应用改动的仓库范围，默认取初始工作区 |
 | `BATON_DATA_DIR` | 独立的数据目录，默认是本项目的 data。请勿指向 public 或原项目的数据目录 |
 | `BATON_CODEX_PASSWORD`、`BATON_PI_PASSWORD` | 分别预设管理员访问密码 |
