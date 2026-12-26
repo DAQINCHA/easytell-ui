@@ -131,6 +131,48 @@ test("断线、失败、审批时保留队首，正常结束才按顺序发送�
   }
 });
 
+test("直接发送的确认晚于任务结束和排队时，成功才继续，失败等待手动处理", async () => {
+  for (const outcome of ["completed","failed","error","disconnect"]) for (const enqueueFirst of [false,true]) {
+    const ack = Promise.withResolvers();
+    const q = queue({request:(_method,p) => p.input[0].text==="1" ? ack.promise : {turn:{id:"2"}}});
+    const first = q.rpc("turn/start",{threadId,input:input(1)});
+    await nextTick();
+    const add = () => q.control("add",{turn:{input:input(2)}});
+    if (enqueueFirst) await add();
+    if (outcome==="disconnect") q.disconnect();
+    else if (outcome!=="error") {
+      q.end("1",outcome);
+      q.end("1",outcome==="completed" ? "failed" : "completed");
+    }
+    if (!enqueueFirst) await add();
+    await nextTick();
+    assert.equal(q.calls.length,1);
+    if (outcome==="error") {
+      ack.reject(new Error("not acknowledged"));
+      await assert.rejects(first,/not acknowledged/);
+    } else {
+      ack.resolve({turn:{id:"1"}});
+      await first;
+    }
+    await nextTick();
+    assert.equal(q.calls.length,outcome==="completed" ? 2 : 1);
+    if (outcome!=="completed") assert.ok(q.snapshot()[0].paused);
+  }
+});
+
+test("恢复执行途中再次暂停，旧的恢复结果不能把消息送出去", async () => {
+  const pending = Promise.withResolvers();
+  const q = queue({request:() => pending.promise});
+  await q.control("pause");
+  await q.control("add",{turn:{input:input(1)}});
+  const attempt = q.control("resume");
+  await q.control("pause");
+  pending.resolve({thread:{status:{type:"idle"}}});
+  await attempt;
+  assert.deepEqual(q.calls.map(([m]) => m),["thread/resume"]);
+  assert.ok(q.snapshot()[0].paused);
+});
+
 // 6e8df4a. Completion may arrive on either side of a start acknowledgement.
 test("网页任务每次只释放一次，下一次启动等待释放并重新连接", async () => {
   for (const early of [true,false]) {
