@@ -63,6 +63,10 @@ export function workspaceKey(name) {
 export function workspaceUploadPath(path) {
   if (!config.team || !config.uploadsDir || typeof path !== 'string') return path;
   const match = path.match(/[\\/]([^\\/]+)[\\/]team[\\/]workspaces[\\/]([a-f0-9]{64})[\\/]uploads[\\/](attachment-[a-z0-9]{6})[\\/]([^\\/\r\n]+)$/i);
-  if (!match || match[1] !== config.agent.id || match[2] !== config.workspaceId) return path;
+  if (!match || match[2] !== config.workspaceId || match[4] === '.' || match[4] === '..') return path;
+  // Codex-WebUI 的原生记录保留旧绝对路径，只读取同一工作区已经迁入的附件。
+  const legacyCodex = config.agent.id === 'codex' && match[1] === 'data' &&
+    /(?:^|[\\/])codex-webui$/i.test(path.slice(0, match.index));
+  if (match[1] !== config.agent.id && !legacyCodex) return path;
   return [config.uploadsDir, match[3], match[4]].join(config.uploadsDir.includes('\\') ? '\\' : '/');
 }
