@@ -70,12 +70,16 @@ export function createModelPreferences(storage, onSaveError) {
     try { return JSON.parse(read(key)); } catch { return null; }
   }
 
-  function load(models, threadId, {model, previousEffort} = {}) {
-    const saved = preference(threadId ? threadKey(threadId) : lastKey);
+  function load(models, threadId, {model, previousEffort, shared} = {}) {
+    const local = preference(threadId ? threadKey(threadId) : lastKey);
+    const saved = shared ?? local;
     // 旧版全局设置只读，未单独设置过的历史会话不会跟着新选择改变。
     const selection = selectModelState(models, model || saved?.model || read("easy-baton-model"));
-    const effort = saved?.effortByModel?.[selection.model] ?? read(`easy-baton-effort:${selection.model}`);
+    const effort = saved?.effortByModel?.[selection.model] ?? local?.effortByModel?.[selection.model] ?? read(`easy-baton-effort:${selection.model}`);
     selection.effort = [effort, previousEffort].find(value => selection.efforts.includes(value)) || selection.effort;
+    // 只迁移旧版确实为该会话保存过、且当前仍支持的组合，不上传新设备上的默认档位。
+    selection.migrate = !shared && !model && !!threadId && local?.model === selection.model &&
+      local.effortByModel?.[selection.model] === selection.effort;
     return selection;
   }
 

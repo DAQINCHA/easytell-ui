@@ -18,6 +18,8 @@ const initialState = () => ({
   threads: [],
   active: null,
   models: [],
+  threadModels: new Map(),
+  modelWrites: new Map(),
   selectedModel: '',
   workspaceContext: null,
   projectless: false,

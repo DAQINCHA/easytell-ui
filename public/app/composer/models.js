@@ -49,13 +49,21 @@ export function turnSettingsBlockReason() {
   const model = selectedModel();
   if (!model) return '请等待模型加载完成';
   if (needsModelOptions(model)) return model.loading ? '正在读取思考强度，请稍后发送' : '思考强度加载失败，请重新选择模型';
+  const threadId = modelThreadId(), pending = state.modelWrites.get(threadId);
+  if (pending && !pending.ifMissing) return '正在同步模型设置，请稍后发送';
+  const shared = state.threadModels.get(threadId);
+  if (shared && (shared.model !== model.model || shared.effortByModel[model.model] !== $('#effortSelect').value)) {
+    return '会话保存的模型或思考强度当前不可用，请重新选择';
+  }
   if (state.config.capabilities.permissions && !features.permissions) return '权限设置尚未就绪，请稍后重试';
   if (!state.planMode && features.permissions?.waitingForProfile()) return '尚未读取已选权限，请打开权限菜单重试或重新选择';
   return '';
 }
 
 function renderModels(options) {
-  const {model, effort, efforts} = modelPreferences().load(state.models, modelThreadId(), options);
+  const threadId = modelThreadId();
+  const shared = state.modelWrites.get(threadId)?.preference ?? state.threadModels.get(threadId);
+  const {model, effort, efforts, migrate} = modelPreferences().load(state.models, threadId, {...options, shared});
   state.selectedModel = model;
   const select = $('#effortSelect');
   select.replaceChildren();
@@ -71,23 +79,64 @@ function renderModels(options) {
     selected.loading = rpc('model/list', {model, cwd:state.config.defaultCwd}).then(({data}) => {
       if (data?.[0]?.model !== model || data[0].needsOptions) throw new Error('无法读取该模型的思考强度');
       Object.assign(selected, data[0], {isDefault:false});
-      if (selected === selectedModel()) renderModels({model});
+      if (selected === selectedModel()) renderModels(threadId === modelThreadId() ? options : undefined);
     }).catch(error => {
       if (selected === selectedModel()) toast(error.message);
     }).finally(() => {
       selected.loading = null;
       if (selected === selectedModel()) syncModelLabel();
     });
+  } else if (migrate && !needsModelOptions(selected) && state.connected && state.active?.id === threadId) {
+    syncThreadModel(threadId, {model, effort}, true);
   }
   syncModelLabel();
   if (state.config.capabilities.cacheUsage) renderContextUsage();
   if (!$('#modelMenu').hidden) renderModelMenuMain();
 }
 
+// 保存结果与推送可能先后到达。只接受更新的版本，不让旧请求覆盖另一端的新选择。
+export function receiveThreadModel(threadId, preference) {
+  if (!preference) {
+    state.threadModels.delete(threadId);
+    modelPreferences().remove(threadId);
+    return;
+  }
+  if (state.threadModels.get(threadId)?.revision >= preference.revision) return;
+  state.threadModels.set(threadId, preference);
+  if (threadId === modelThreadId() && state.models.length && !state.modelWrites.has(threadId)) renderModels();
+}
+
+function syncThreadModel(threadId, {model, effort}, ifMissing = false) {
+  const origin = state, writes = state.modelWrites;
+  const previous = writes.get(threadId);
+  const saved = previous?.preference ?? state.threadModels.get(threadId);
+  const preference = {model, effortByModel:{...saved?.effortByModel, [model]:effort}};
+  const write = {preference, ifMissing};
+  writes.set(threadId, write);
+  // 同一页面连续点选时按点击顺序写入，切换会话不影响已发出的保存。
+  write.done = (async () => {
+    if (previous) await previous.done;
+    if (state !== origin || writes.get(threadId) !== write) return;
+    try {
+      const result = await rpc('host/library', {action:'model', threadId, model, effort, ifMissing});
+      if (state === origin) receiveThreadModel(threadId, result);
+    } catch (error) {
+      if (state === origin && writes.get(threadId) === write) toast('模型设置未能同步：' + error.message, 5200);
+    } finally {
+      if (writes.get(threadId) === write) {
+        writes.delete(threadId);
+        if (state === origin && threadId === modelThreadId() && state.threadModels.has(threadId)) renderModels();
+      }
+    }
+  })();
+}
+
 export function saveThreadModel(threadId, options) {
   // 按需读取的模型选项还未返回时，不能用临时的 auto 覆盖已保存的强度。
   if (needsModelOptions(selectedModel())) return;
-  modelPreferences().save(threadId, {model: state.selectedModel, effort: $('#effortSelect').value}, options);
+  const choice = {model:state.selectedModel, effort:$('#effortSelect').value};
+  modelPreferences().save(threadId, choice, options);
+  if (threadId && choice.model) syncThreadModel(threadId, choice, !options?.manual);
 }
 
 export function deleteThreadModel(threadId) {
