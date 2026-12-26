@@ -49,6 +49,22 @@ test("工作树归组只读一次重复目录，目录暂时不可用时按上�
   assert.deepEqual([lists,reads],[3,6]);
 });
 
+test("已失效的项目查询即使后返回，也不能填回当前项目的归属", async () => {
+  const pending = Promise.withResolvers();
+  let initial = true;
+  const groups = createSidebarProjects(async () => ({data:[project("root")]}), path => {
+    if (path!==work.cwd) return base;
+    if (initial) { initial=false; return pending.promise; }
+    return null;
+  });
+  const old = groups.group([work],home);
+  await Promise.resolve();
+  groups.invalidate();
+  pending.resolve(base);
+  assert.equal((await old)[0].sidebarProject.id,"root");
+  assert.equal((await groups.group([work],home))[0].sidebarProject,undefined);
+});
+
 test("多个项目分页归组与各工作树所属仓库相符，重复读取保留输入顺序", async t => {
   const measure = process.env.EASYTELL_MEASURE==="1";
   const size = measure?2000:217, count = measure?100:3;
