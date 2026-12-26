@@ -55,6 +55,31 @@ test("所有事件只归一个工作区，取消共享和重启都不会把团�
   }
 });
 
+test("分支继承原工作区，重复编号在写盘前拒绝，删除父对话不连带删除分支", async t => {
+  for (const kind of ["branch","retry","edit"]) {
+    const turns = [{id:"t1"}, {id:"t2"}, {id:"t3"}];
+    const {open,workspaces:[a,b]} = setup(t,2,{request:async (method,p) => {
+      if (method === "thread/read") return {thread:{cwd:a.path,turns}};
+      assert.equal(method,"thread/fork");
+      assert.equal(p.lastTurnId,kind === "branch" ? "t2" : "t1");
+      return {thread:{id:"child",turns:turns.slice(0,kind === "branch" ? 2 : 1)}};
+    }});
+    const team = open(), first = team.get(a.id).library, second = team.get(b.id).library;
+    const {id} = first.update({action:"group/create",name:"项目"});
+    first.register("source",id);
+    await first.fork({threadId:"source",turnId:"t2",kind});
+    assert.equal(team.byThread("child"),a.id);
+    assert.equal(first.snapshot().byThread.child,id);
+    assert.throws(() => second.register("child"),/同一会话/);
+    assert.equal(second.owns("child"),false);
+    first.forget("source");
+    for (const runtime of [team,open()]) {
+      assert.equal(runtime.byThread("source"),"");
+      assert.equal(runtime.byThread("child"),a.id);
+    }
+  }
+});
+
 // Group operations may move a thread but must never change its workspace.
 test("任意两个文件夹相互移位只改变顺序，删除文件夹保留会话归属", t => {
   const {open,workspaces:[a,b]} = setup(t,2);
