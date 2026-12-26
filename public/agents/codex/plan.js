@@ -1,9 +1,9 @@
-import { agentStorage } from "../../js/access.js";
-import { $, state, toast } from "../../js/context.js";
-import { syncPermissionControl } from "../../js/models.js";
-import { showQuestionRecord } from "../../js/questions.js";
-import { renderQueue } from "../../js/queue.js";
-import { refreshComposerPlaceholder } from "../../js/workspace.js";
+import { agentStorage } from "../../app/connection/access.js";
+import { $, state, toast } from "../../app/ui/context.js";
+import { syncPermissionControl } from "../../app/composer/models.js";
+import { showQuestionRecord } from "../../app/messages/questions.js";
+import { renderQueue } from "../../app/composer/queue.js";
+import { refreshComposerPlaceholder } from "../../app/workspace/picker.js";
 
 export function mount(signal) {
   $('#exitPlan').addEventListener('click', () => setPlanMode(false), {signal});

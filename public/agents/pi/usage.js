@@ -1,5 +1,5 @@
-import { state } from "../../js/context.js";
-import { usageSlot } from "../../js/agent.js";
+import { state } from "../../app/ui/context.js";
+import { usageSlot } from "../../app/connection/agent.js";
 
 export function renderAgentUsage(root) {
   const detail = usageSlot(root, "cache");

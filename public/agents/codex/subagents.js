@@ -1,6 +1,6 @@
-import { icon as uiIcon } from "../../icons.js";
-import { $, escapeHtml, state } from "../../js/context.js";
-import { openThread } from "../../js/history.js";
+import { icon as uiIcon } from "../../app/ui/icons.js";
+import { $, escapeHtml, state } from "../../app/ui/context.js";
+import { openThread } from "../../app/threads/history.js";
 
 export const stylesheet = new URL("./subagents.css", import.meta.url).href;
 

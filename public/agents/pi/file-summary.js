@@ -1,5 +1,5 @@
-import { renderFileReference } from "../../rendering.js";
-import { escapeHtml, state } from "../../js/context.js";
+import { renderFileReference } from "../../app/messages/rendering.js";
+import { escapeHtml, state } from "../../app/ui/context.js";
 
 // Pi 只报告工具实际写过的路径。复用本地文件预览，不将其当成可撤销的补丁。
 const changedFiles = new WeakMap();

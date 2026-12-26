@@ -1,14 +1,14 @@
-import { agentFetch, agentStorage } from "../../js/access.js";
-import { icon } from "../../icons.js";
+import { agentFetch, agentStorage } from "../../app/connection/access.js";
+import { icon } from "../../app/ui/icons.js";
 import {
   createReviewPreferences,
   parseUnifiedDiff,
   splitDiffHunk,
   unifiedDiffFromFileChanges
 } from "./diff.js";
-import { $, escapeHtml, icons, state, toast } from "../../js/context.js";
-import { openReviewPanel, setSidePanelView } from "../../js/panels.js";
-import { shortPath } from "../../js/threads.js";
+import { $, escapeHtml, icons, state, toast } from "../../app/ui/context.js";
+import { openReviewPanel, setSidePanelView } from "../../app/ui/panels.js";
+import { shortPath } from "../../app/threads/list.js";
 
 export const stylesheet = new URL("./review.css", import.meta.url).href;
 

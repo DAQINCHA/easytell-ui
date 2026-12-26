@@ -1,6 +1,6 @@
-import { $, state, toast } from "../../js/context.js";
-import { closeComposerAutocomplete, submitting } from "../../js/composer.js";
-import { resizePrompt } from "../../js/sync.js";
+import { $, state, toast } from "../../app/ui/context.js";
+import { closeComposerAutocomplete, submitting } from "../../app/composer/input.js";
+import { resizePrompt } from "../../app/connection/sync.js";
 
 let editorRequest = 0;
 function fillExtensionDraft({threadId, text}) {

@@ -1,10 +1,10 @@
-import { usageSlot } from "../../js/agent.js";
-import { agentFetch, apiPath } from "../../js/access.js";
-import { createLatestRequestGate } from "../../ui-core.js";
-import { rpc } from "../../js/bridge.js";
-import { $, state, toast } from "../../js/context.js";
-import { syncPermissionControl } from "../../js/models.js";
-import { loadAccountUsage, visibleUsageDetails } from "../../js/settings.js";
+import { usageSlot } from "../../app/connection/agent.js";
+import { agentFetch, apiPath } from "../../app/connection/access.js";
+import { createLatestRequestGate } from "../../app/ui/core.js";
+import { rpc } from "../../app/connection/bridge.js";
+import { $, state, toast } from "../../app/ui/context.js";
+import { syncPermissionControl } from "../../app/composer/models.js";
+import { loadAccountUsage, visibleUsageDetails } from "../../app/ui/settings.js";
 
 const accountRequestGate = createLatestRequestGate();
 const accountUsageRequestGate = createLatestRequestGate();

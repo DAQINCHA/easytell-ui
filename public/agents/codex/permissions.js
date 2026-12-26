@@ -1,9 +1,9 @@
-import { agentStorage, tabSelection } from "../../js/access.js";
-import { icon, iconSvg } from "../../icons.js";
-import { createLatestRequestGate } from "../../ui-core.js";
-import { $, escapeHtml, state, toast } from "../../js/context.js";
-import { rpc } from "../../js/bridge.js";
-import { closeModelMenu } from "../../js/models.js";
+import { agentStorage, tabSelection } from "../../app/connection/access.js";
+import { icon, iconSvg } from "../../app/ui/icons.js";
+import { createLatestRequestGate } from "../../app/ui/core.js";
+import { $, escapeHtml, state, toast } from "../../app/ui/context.js";
+import { rpc } from "../../app/connection/bridge.js";
+import { closeModelMenu } from "../../app/composer/models.js";
 
 export const stylesheet = new URL("./permissions.css", import.meta.url).href;
 

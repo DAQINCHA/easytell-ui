@@ -1,10 +1,10 @@
-import { $, state } from "../../js/context.js";
-import { rpc } from "../../js/bridge.js";
-import { openThread } from "../../js/history.js";
-import { resizePrompt } from "../../js/sync.js";
-import { canSwitchWithAttachments, renderContextTray, sendVersion, queueAttachmentUploads } from "../../js/composer.js";
-import { currentQueue } from "../../js/queue.js";
-import { appendWithdrawnDraft } from "../../js/drafts.js";
+import { $, state } from "../../app/ui/context.js";
+import { rpc } from "../../app/connection/bridge.js";
+import { openThread } from "../../app/threads/history.js";
+import { resizePrompt } from "../../app/connection/sync.js";
+import { canSwitchWithAttachments, renderContextTray, sendVersion, queueAttachmentUploads } from "../../app/composer/input.js";
+import { currentQueue } from "../../app/composer/queue.js";
+import { appendWithdrawnDraft } from "../../app/composer/drafts.js";
 
 export const stylesheet = new URL("./versions.css", import.meta.url).href;
 

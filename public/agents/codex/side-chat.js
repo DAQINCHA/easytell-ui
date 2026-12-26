@@ -1,11 +1,12 @@
-import { apiPath } from '../../js/access.js';
-import { icon } from "../../icons.js";
-import { agentMessageText, patchAssistantMarkdown, renderItemImages } from "../../rendering.js";
-import { $, state, toast } from "../../js/context.js";
-import { setSidePanelOpen, setSidePanelView } from "../../js/panels.js";
-import { createUserMessage } from "../../js/user-message.js";
-import { showReplyVideos } from '../../js/videos.js';
-import { showReplyImages } from '../../js/reply-media.js';
+import { apiPath } from '../../app/connection/access.js';
+import { icon } from "../../app/ui/icons.js";
+import { agentMessageText } from "../../shared/agent-messages.js";
+import { patchAssistantMarkdown, renderItemImages } from "../../app/messages/rendering.js";
+import { $, state, toast } from "../../app/ui/context.js";
+import { setSidePanelOpen, setSidePanelView } from "../../app/ui/panels.js";
+import { createUserMessage } from "../../app/messages/user-message.js";
+import { showReplyVideos } from '../../app/media/videos.js';
+import { showReplyImages } from '../../app/media/replies.js';
 
 export const stylesheet = new URL("./side-chat.css", import.meta.url).href;
 
@@ -168,7 +169,7 @@ async function sendMessage(chat) {
   }
 }
 
-export function disposeSideChat() {
+export function dispose() {
   if (!current) return;
   const chat = current;
   current = null;
@@ -202,8 +203,6 @@ export function mount(signal) {
     }
   }, {signal});
   addEventListener('pagehide', event => {
-    if (!event.persisted) disposeSideChat();
+    if (!event.persisted) dispose();
   }, {signal});
 }
-
-export { mount as initSideChat, disposeSideChat as dispose };

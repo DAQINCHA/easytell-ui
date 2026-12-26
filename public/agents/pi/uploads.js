@@ -1,7 +1,7 @@
-import {agentFetch, agentKey, config} from '../../js/access.js';
-import {$, state} from '../../js/context.js';
-import {localDownloadUrl} from '../../rendering.js';
-import {setMobileSidebarOpen} from '../../js/panels.js';
+import {agentFetch, agentKey, config} from '../../app/connection/access.js';
+import {$, state} from '../../app/ui/context.js';
+import {localDownloadUrl} from '../../app/messages/rendering.js';
+import {setMobileSidebarOpen} from '../../app/ui/panels.js';
 
 export const stylesheet = new URL("./uploads.css", import.meta.url).href;
 
@@ -27,7 +27,7 @@ function protectedIds() {
   return [...ids];
 }
 
-export function showUploads() {
+function showUploads() {
   if (config.team || !config.capabilities.manageUploads) return;
   const dialog = $('#uploadDialog'), status = $('#uploadStatus'), list = $('#uploadList');
   const origin = config;

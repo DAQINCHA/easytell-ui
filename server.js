@@ -1,14 +1,14 @@
 import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { createApplication } from "./lib/application.js";
-import { createActivityFeed } from "./lib/agent-activity.js";
+import { createActivityFeed } from "./lib/connection/agent-activity.js";
 import { loadEngine, selectEngines } from "./lib/agents/registry.js";
-import { legacyTeamPort, reservedRoots } from "./lib/agent-compatibility.js";
-import { createAdminLogin } from "./lib/password-store.js";
-import { createTeamAccess } from "./lib/team-access.js";
-import { createTemplateStore } from "./lib/library.js";
-import { networkListeners } from "./lib/server-security.js";
-import { setting } from "./lib/environment.js";
+import { legacyTeamPort, reservedRoots } from "./lib/config/agent-compatibility.js";
+import { createAdminLogin } from "./lib/security/password-store.js";
+import { createTeamAccess } from "./lib/team/access.js";
+import { createTemplateStore } from "./lib/threads/library.js";
+import { networkListeners } from "./lib/security/server-security.js";
+import { setting } from "./lib/config/environment.js";
 
 const enabled = selectEngines(setting("AGENT") ?? "both");
 const primary = enabled[0].id.toUpperCase();

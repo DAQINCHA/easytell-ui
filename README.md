@@ -8,7 +8,7 @@
 
 你可以在终端里开始一条对话，稍后用手机继续聊。切换 Agent 时，原来的任务会在后台继续运行。你也可以通过独立的团队入口共享指定的项目目录。
 
-[快速开始](#快速开始) · [日常使用](#日常使用) · [团队空间](#团队空间) · [数据与备份](#数据与备份) · [配置与开发](#配置与开发) · [运行维护指南](OPERATIONS.md)
+[快速开始](#快速开始) · [日常使用](#日常使用) · [团队空间](#团队空间) · [数据与备份](#数据与备份) · [配置与开发](#配置与开发) · [运行维护指南](docs/operations.md)
 
 ## 快速开始
 
@@ -28,7 +28,7 @@ node server.js
 
 - **只用一个 Agent** 时，设置 `EASYTELL_AGENT=codex`、`pi` 或 `agy` 后启动。
 - **加上 Antigravity** 时，先用运行服务的账号在终端通过 `agy login` 登录，再运行 `EASYTELL_AGENT=codex,pi,agy node server.js`。网页通过官方 `agy acp` 连接，无需填写或复制 Google 凭据。
-- **用手机或其他电脑访问** 时，先按[运行维护指南](OPERATIONS.md#在新机器上安装)设置管理员密码，再开放局域网或 Tailscale 地址。普通 HTTP 本身不加密传输。
+- **用手机或其他电脑访问** 时，先按[运行维护指南](docs/operations.md#在新机器上安装)设置管理员密码，再开放局域网或 Tailscale 地址。普通 HTTP 本身不加密传输。
 
 ### 开始第一条对话
 
@@ -112,11 +112,11 @@ Antigravity 的「归档」只在 EasyTell 内生效，可从「工具与设置 
 
 **只备份网页数据无法恢复全部对话。** 运行 `npm run backup -- plan` 可预览备份范围，不会写入文件。网页备份包含 Pi 团队对话、索引、分组、模板和上传附件。Codex 和 Antigravity 原生会话、Pi 个人会话和项目文件需要另行备份。
 
-即使移除了团队工作区，也要保留它的归属记录。丢失这些记录可能让团队的 Codex 或 Antigravity 对话出现在个人列表。具体操作见[备份与恢复](OPERATIONS.md#备份与恢复)。
+即使移除了团队工作区，也要保留它的归属记录。丢失这些记录可能让团队的 Codex 或 Antigravity 对话出现在个人列表。具体操作见[备份与恢复](docs/operations.md#备份与恢复)。
 
 ## 配置与开发
 
-常驻运行、网络访问、权限核对和版本回退见[运行维护指南](OPERATIONS.md)。停止服务会中断任务，重启后不会自动重放待发队列。
+常驻运行、网络访问、权限核对和版本回退见[运行维护指南](docs/operations.md)。停止服务会中断任务，重启后不会自动重放待发队列。
 
 <details>
 <summary>启动选项和环境变量</summary>
@@ -149,17 +149,26 @@ Antigravity 的「归档」只在 EasyTell 内生效，可从「工具与设置 
 <details>
 <summary>项目结构和接入新 Agent</summary>
 
-[server.js](server.js) 根据每个请求的 `agent` 参数选择后端，各标签页可以同时使用不同的 Agent。[public/](public/) 是共用前端。[lib/application.js](lib/application.js) 处理登录、团队权限、文件和会话接口。Codex 通过一个 App Server 管理多条对话，Pi 按活跃会话启动进程，空闲后自动回收。
+[server.js](server.js) 根据每个请求的 `agent` 参数选择后端，各标签页可以同时使用不同的 Agent。Codex 通过一个 App Server 管理多条对话，Pi 按活跃会话启动进程，空闲后自动回收。
 
-1. 遵守 [Agent 目录约定](AGENTS.md)。在 `lib/agents/<id>/index.js` 编写入口，声明功能清单 `capabilities` 和创建函数 `create`。在 [registry.js](lib/agents/registry.js) 登记唯一的 `id`、显示名 `name` 和加载路径。可参考 [Codex](lib/agents/codex/index.js)、[Pi](lib/agents/pi/index.js) 或 [Antigravity](lib/agents/agy/index.js)。默认打开启用名单中首个可用的入口。新 Agent 需要管理员单独授权给团队。
+| 要修改的内容 | 代码位置 |
+| --- | --- |
+| 服务端接口 | [lib/application.js](lib/application.js) 统一处理请求，配置、连接、权限、团队、会话、工作区和媒体各有独立目录 |
+| 公共网页 | [public/app/](public/app/) 按功能分组，[main.js](public/app/main.js) 和 [login.js](public/app/login.js) 分别负责主页面和登录页。图标等静态资源放在 [public/assets/](public/assets/) |
+| 前后端共用的代码 | [public/shared/](public/shared/) 存放两端都需要的消息、错误和路径处理逻辑，只放可以公开给浏览器的代码 |
+| 单个 Agent 的功能 | 后端放在 [lib/agents/](lib/agents/) 下，专属界面和样式放在 [public/agents/](public/agents/) 下，子目录使用相同的 Agent 编号 |
+
+**接入新 Agent**
+
+1. 遵守[项目目录约定](AGENTS.md)。在 `lib/agents/<id>/index.js` 编写入口，声明功能清单 `capabilities` 和创建函数 `create`。在[后端登记表](lib/agents/registry.js)登记唯一的 `id`、显示名 `name` 和加载路径。可参考 [Codex](lib/agents/codex/index.js)、[Pi](lib/agents/pi/index.js) 或 [Antigravity](lib/agents/agy/index.js)。默认打开启用名单中首个可用的入口。新 Agent 需要管理员单独授权给团队。
 2. 提供 `status`、`connect`、`close`、`request`、`sendRaw`。用 `onStatus` 报告连接变化，断开时用 `onDisconnect` 暂停队列。`request(method, params, team)` 要区分个人和团队，处理模型、会话、历史翻页、发送和停止。
 3. 用 `onMessage` 上报事件。保持会话、轮次和消息 ID 稳定，确认请求带上 `id` 并通过 `sendRaw` 回答。可选的 `live` 提供实时快照，`group` 负责项目分组。
-4. 只声明已经实现的能力。专属界面放在 `public/agents/<id>/`，按能力在[网页功能登记表](public/agents/index.js)登记。只使用公共界面时无需创建该目录。多个 Agent 共用的功能放到公共模块。浏览器存储前缀不得重复，接回时沿用原编号和前缀。
-5. 按[网页数据收录规则](lib/web-data.js)声明需要备份的资料。移除代码时仍保留数据目录、归属索引和收录规则，操作步骤见[移除与接回](OPERATIONS.md#移除与接回)。
-6. 对照 [消息协议](lib/agent-protocol.js) 和 [网页调用权限](lib/server-security.js) 核对接口，运行 `npm run check` 检查语法。
+4. 只声明已经实现的能力。专属界面放在 `public/agents/<id>/`，按能力在[前端登记表](public/agents/registry.js)登记。只使用公共界面时无需创建该目录。多个 Agent 共用的功能放到公共模块。浏览器存储前缀不得重复，接回时沿用原编号和前缀。
+5. 按[网页数据收录规则](lib/config/web-data.js)声明需要备份的资料。移除代码时仍保留数据目录、归属索引和收录规则，操作步骤见[移除与接回](docs/operations.md#移除与接回)。
+6. 对照[消息协议](lib/connection/agent-protocol.js)和[网页调用权限](lib/security/server-security.js)核对接口。运行 `npm run check` 检查语法，再从登记表实际加载新入口。
 
 </details>
 
 ## 许可
 
-[MIT 许可](LICENSE) · [第三方图标声明](THIRD_PARTY_NOTICES.md)
+[MIT 许可](LICENSE) · [第三方图标声明](docs/third-party-notices.md)

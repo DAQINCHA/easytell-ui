@@ -8,10 +8,10 @@ import {
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { isDeepStrictEqual } from "node:util";
-import { inside, privatePath } from "../lib/folder-service.js";
-import { backupTeamSettings } from "../lib/team-access.js";
-import { copyTypes, webData, nativeSessionRoots } from "../lib/web-data.js";
-import { setting } from "../lib/environment.js";
+import { inside, privatePath } from "../lib/workspace/folder-service.js";
+import { backupTeamSettings } from "../lib/team/access.js";
+import { copyTypes, webData, nativeSessionRoots } from "../lib/config/web-data.js";
+import { setting } from "../lib/config/environment.js";
 
 const project = resolve(import.meta.dirname, "..");
 const source = resolve(setting("DATA_DIR") || join(project, "data"));
