@@ -10,7 +10,7 @@ import { filterAppModels } from "../ui/core.js";
 import { beginPending, endPending } from "../ui/motion.js";
 import { $, state, toast } from "../ui/context.js";
 import { onNotification, onServerRequest, resolveServerRequest } from "./events.js";
-import { loadPermissionProfiles, renderModels, syncModelLabel } from "../composer/models.js";
+import { loadPermissionProfiles, receiveThreadModel, renderModels, syncModelLabel } from "../composer/models.js";
 import { loadAccount } from "../ui/settings.js";
 import {
   loadThreadSummaries,
@@ -195,8 +195,14 @@ function handle(message) {
     if (queue.threadId === state.active?.id) renderQueue();
     return;
   }
+  if (message.type === 'host/threadModel') return receiveThreadModel(message.threadId, message.preference);
   if (message.type === 'host/library') {
-    state.library = message;
+    const {threadModels, ...library} = message;
+    state.library = library;
+    if (threadModels) {
+      state.threadModels = new Map(Object.entries(threadModels));
+      if (state.models.length) renderModels();
+    }
     renderThreads();
     document.dispatchEvent(new Event('librarychange'));
     return;
