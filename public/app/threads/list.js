@@ -180,7 +180,7 @@ export async function restoreLastThread() {
   const metadata = await rpc('thread/read', {threadId, includeTurns: false}).catch(() => null);
   if (origin !== state || expiredThreadId !== threadId) return;
   expiredThreadId = null;
-  const thread = metadata?.thread ?? state.threads.find(row => row.id === threadId);
+  const thread = metadata?.thread ?? state.threads.get(threadId);
   const pending = state.queues.has(threadId) ||
     [...pendingApprovals.values()].some(request => request.params?.threadId === threadId);
   if (thread?.status?.type === 'active' || pending) {
@@ -268,7 +268,7 @@ export async function regenerateTitle() {
 
 export function updateThreadName(id, name) {
   const pending = titleRequests.delete(id);
-  const listed = state.threads.find(thread => thread.id === id);
+  const listed = state.threads.get(id);
   const active = state.active?.id === id ? state.active : null;
   if (!pending && (!listed || listed.name === name) && (!active || active.name === name)) return;
   invalidateThreadSummaries();
@@ -288,20 +288,21 @@ function shortPath(path = '') {
 function withSidebarProject(thread) {
   if (!thread.projectId && (thread.projectless || thread.workspaceKind === 'projectless')) return {...thread, sidebarProject: undefined};
   if (thread.sidebarProject) return thread;
-  const match = state.threads.find(item => item.sidebarProject && (thread.projectId
-  ? item.sidebarProject.id === thread.projectId
-  : thread.cwd && !item.projectId && item.cwd === thread.cwd));
-  return match ? {...thread, sidebarProject: match.sidebarProject} : thread;
+  for (const row of state.threads.values()) {
+    if (row.sidebarProject && (thread.projectId ? row.sidebarProject.id === thread.projectId
+        : thread.cwd && !row.projectId && row.cwd === thread.cwd)) return {...thread, sidebarProject:row.sidebarProject};
+  }
+  return thread;
 }
 
 function addStartedThread(thread) {
-  const index = state.threads.findIndex(item => item.id === thread.id);
-  const started = withSidebarProject({...state.threads[index], ...thread});
-  if (index < 0) {
-    // 首条消息写入前，thread/list 可能还查不到新会话。空会话不长期占用侧栏。
+  const current = state.threads.get(thread.id);
+  const started = withSidebarProject({...current, ...thread});
+  if (current) state.threads.set(thread.id, started);
+  else {
     if (!started.ephemeral) started.pendingListUntil = Date.now() + 60_000;
-    state.threads.unshift(started);
-  } else state.threads[index] = started;
+    state.threads = new Map([[thread.id, started], ...state.threads]);
+  }
   state.threadListSignature = '';
   return started;
 }
@@ -320,8 +321,8 @@ function sidebarProjectName(key) {
 
 function workspaceKey(path) {
   const cwd = path.replace(/^~/, state.config.home).replace(/\/+$/, '') || '/';
-  const current = state.threads.find(thread => thread.cwd === cwd && thread.sidebarProject);
-  return current ? sidebarProjectKey(current) : cwd;
+  for (const thread of state.threads.values()) if (thread.cwd === cwd && thread.sidebarProject) return sidebarProjectKey(thread);
+  return cwd;
 }
 
 function currentSidebarProjectKey() {
@@ -436,7 +437,7 @@ window.addEventListener('storage', event => {
 });
 
 function removeFromSidebar(id) {
-  state.threads = state.threads.filter(item => item.id !== id);
+  state.threads.delete(id);
   if (state.active?.id === id) startNewTask();
   else renderThreads();
   void refreshThreadList();
@@ -465,7 +466,7 @@ async function deleteThread(thread) {
   if (!state.config.capabilities.deleteThread || !thread?.id) return;
   const {id} = thread;
   if (state.active?.id === id && !canSwitchWithAttachments()) return;
-  const current = state.threads.find(item => item.id === id) || thread;
+  const current = state.threads.get(id) || thread;
   if (current.status?.type === 'active') return toast('请等待当前任务结束后再删除');
   if (state.queues.has(id)) return toast('请先处理会话中的队列或压缩操作');
   const warning = features.nativeTree?.deletionWarning() ?? '这将永久删除此会话及其子会话。';
@@ -579,7 +580,7 @@ function syncSidebarActivity(threadId, status) {
 
 export function refreshSidebarActivity(threadId, resolvedFlag) {
   if (!threadId) return;
-  const thread = state.threads.find(item => item.id === threadId) || (state.active?.id === threadId ? state.active : null);
+  const thread = state.threads.get(threadId) || (state.active?.id === threadId ? state.active : null);
   // 提交成功时不必等下一条状态推送。其他尚未结束的同类请求仍由上面的列表保留。
   if (resolvedFlag && thread?.status?.activeFlags?.includes(resolvedFlag)) {
     thread.status = {...thread.status, activeFlags:thread.status.activeFlags.filter(flag => flag !== resolvedFlag)};
@@ -605,8 +606,8 @@ function updateSidebarThreadActivity(method, params) {
     sidebarActiveTurns.delete(threadId);
   }
   if (!status) return;
-  const index = state.threads.findIndex(item => item.id === threadId);
-  if (index >= 0) state.threads[index] = {...state.threads[index], status};
+  const listed = state.threads.get(threadId);
+  if (listed) state.threads.set(threadId, {...listed, status});
   syncSidebarActivity(threadId, status);
   state.threadListSignature = '';
 }
@@ -671,9 +672,9 @@ export function selectSidebarThread(row) {
 function threadGroups(pins) {
   const groups = new Map();
   // 先排会话。每个项目第一次出现的位置就由它最近修改的会话决定。
-  const ordered = [...state.threads];
+  const ordered = [...state.threads.values()];
   // 搜索和恢复能打开列表以外的会话，切走前保留当前行和会话菜单。
-  if (state.active?.openedFromHistory && !ordered.some(thread => thread.id === state.active.id)) {
+  if (state.active?.openedFromHistory && !state.threads.has(state.active.id)) {
     ordered.push(state.active);
   }
   ordered.sort((a, b) =>

@@ -170,7 +170,7 @@ function handle(message) {
   }
   if (message.type === 'host/unreads') {
     state.unread = new Map(message.entries);
-    if (state.threads.length) renderThreads();
+    if (state.threads.size) renderThreads();
     return;
   }
   if (message.type === 'host/unread') {

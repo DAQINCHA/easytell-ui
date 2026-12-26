@@ -204,7 +204,7 @@ function scheduleNotice(deliver) {
 }
 
 function cachedThread(threadId) {
-  return state.active?.id === threadId ? state.active : state.threads.find(t => t.id === threadId);
+  return state.active?.id === threadId ? state.active : state.threads.get(threadId);
 }
 
 export async function notifyPending(threadId, kind, id, stillPending) {

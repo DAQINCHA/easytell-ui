@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { createLibrary } from "../lib/threads/library.js";
 import { selectEngines } from "../lib/agents/registry.js";
 import { agentFetch, agentKey, apiPath, config, draftStorage, selectAgent, tabSelection, workspaceKey } from "../public/app/connection/access.js";
-import { branchFamily, createBufferedStorage, createLatestRequestGate, createModelPreferences, selectModelState, sidebarThreadView } from "../public/app/ui/core.js";
+import { branchFamily, createBufferedStorage, createLatestRequestGate, createModelPreferences, selectModelState, sidebarThreadView, threadIndex } from "../public/app/ui/core.js";
 
 function storage() {
   const values = new Map();
@@ -113,6 +113,20 @@ test("最新一轮查询生效，侧栏只折叠普通分组且不改动原顺�
       assert.equal(canExpand,key==="folder" && n>4);
       assert.deepEqual(rows,key==="folder" && !all ? threads.slice(0,4) : threads);
     }
+  }
+});
+
+test("刷新侧栏时，置顶和跨页的相同编号只取最新一条，临时行保留到首次出现或空闲超时", () => {
+  const rows = Array.from({length:5},(_,id) => ({id, name:"最新"+id}));
+  for (let mask=0;mask<32;mask++) for (const now of [9,10,11]) for (const active of [true,false]) {
+    const previous = new Map(rows.map(({id}) => [id,{id,pendingListUntil:10,status:{type:active ? "active" : "idle"}}]));
+    const page = rows.filter(row => mask>>row.id & 1);
+    const next = threadIndex(previous,page,[...page.map(({id}) => ({id})),{id:5}],now);
+    const missing = rows.filter(row => !page.includes(row) && (active || now<10));
+    assert.deepEqual([...next.keys()],[...missing,...page,{id:5}].map(r => r.id));
+    for (const row of page) assert.equal(next.get(row.id),row);
+    for (const row of missing) assert.equal(next.get(row.id),previous.get(row.id));
+    assert.equal(previous.size,rows.length);
   }
 });
 

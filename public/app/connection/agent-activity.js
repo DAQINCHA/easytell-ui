@@ -16,7 +16,7 @@ function entrance(id) {
 export async function activityThread(agentId, threadId) {
   if (!entrance(agentId) || !threadId) return null;
   if (config.agent.id === agentId) {
-    const cached = state.active?.id === threadId ? state.active : state.threads.find(t => t.id === threadId);
+    const cached = state.active?.id === threadId ? state.active : state.threads.get(threadId);
     if (cached?.isMainThread && cached.name && cached.cwd) return cached;
   }
   const key = JSON.stringify([agentId, threadId]);

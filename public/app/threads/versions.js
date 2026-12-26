@@ -53,10 +53,9 @@ function showVersions(id, versions) {
   tree.replaceChildren();
   list.hidden = versions.length < 2;
   list.replaceChildren();
-  const threads = new Map(state.threads.map(row => [row.id, row]));
   for (const [index, version] of versions.entries()) {
     const button = document.createElement('button');
-    const related = threads.get(version.id);
+    const related = state.threads.get(version.id);
     button.textContent = [index + 1, versionLabels[version.kind] || '原对话', related ? titleOf(related) : version.id.slice(-8)].join(' · ');
     button.disabled = version.id === id;
     button.onclick = () => { dialog.close(); openThread(version.id) };

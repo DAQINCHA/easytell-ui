@@ -418,7 +418,7 @@ async function openThread(id, fallbackSummary = null, {scrollToEnd = true, sideb
   if (position?.threadId !== id) position = null;
   if (!position) state.resumePosition = null;
   setMobileSidebarOpen(false);
-  const listedSummary = state.threads.find(x => x.id === id), summary = listedSummary || fallbackSummary;
+  const listedSummary = state.threads.get(id), summary = listedSummary || fallbackSummary;
   const openingName = summary?.name;
   const deferred = Boolean(fallbackSummary && !listedSummary), provisional = Boolean(!deferred && summary);
   const root = $('#conversation');
@@ -458,7 +458,7 @@ async function openThread(id, fallbackSummary = null, {scrollToEnd = true, sideb
     const result = await opening;
     // 等待历史返回时，用户可能又在原会话里添加了附件。
     if (signal.aborted || (!provisional && !canSwitchWithAttachments())) return false;
-    const latest = state.threads.find(item => item.id === id);
+    const latest = state.threads.get(id);
     const thread = withSidebarProject({...(latest ?? summary), ...result.thread});
     if (summary && latest && latest.name !== openingName) thread.name = latest.name;
     if (deferred && !summary.sideTask) thread.openedFromHistory = true;

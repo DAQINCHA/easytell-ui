@@ -15,7 +15,7 @@ const initialState = () => ({
   threadListSignature: '',
   events: null,
   rpcId: 1,
-  threads: [],
+  threads: new Map(),
   active: null,
   models: [],
   threadModels: new Map(),

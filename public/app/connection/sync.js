@@ -1,6 +1,6 @@
 import { renderQueue } from "../composer/queue.js";
 import { icon as uiIcon } from "../ui/icons.js";
-import { createLatestRequestGate } from "../ui/core.js";
+import { createLatestRequestGate, threadIndex } from "../ui/core.js";
 import { rpc } from "./bridge.js";
 import { syncAttachmentUploadControls } from "../composer/input.js";
 import { scheduleDraftSave } from "../composer/drafts.js";
@@ -17,7 +17,7 @@ let olderFolderThreads = null;
 let activeThreadSyncTimer = null, activeThreadSyncGeneration = 0, activeThreadSyncPromise = null, activeThreadSyncPromiseGeneration = -1, activeThreadSyncSignature = '', threadListTimer = null, threadListInFlight = false;
 
 function threadSummarySignature(threads) {
-  return JSON.stringify(threads.map(thread => [thread.id, thread.updatedAt, titleOf(thread), thread.status, thread.cwd, thread.sidebarProject]))
+  return JSON.stringify(Array.from(threads.values(), thread => [thread.id, thread.updatedAt, titleOf(thread), thread.status, thread.cwd, thread.sidebarProject]))
 }
 
 // A list page fetched before a rename must not restore the old name.
@@ -32,11 +32,11 @@ async function loadThreadSummaries({reuseOlder = false} = {}) {
   const result = await rpc('thread/list', {...order, limit: 50});
   if (!threadListRequests.isCurrent(request)) return;
   const listed = result.data || [];
-  const listedIds = new Set(listed.map(thread => thread.id));
-  // 同一文件夹的会话可能分布在多页。常规刷新时，分页位置没变就复用旧页。
+  // 数字游标不变时，新增对话仍可把原首页最后一条挤到下一页。
+  const key = JSON.stringify([result.nextCursor, listed.map(row => row.id)]);
   if (!result.nextCursor) olderFolderThreads = null;
-  else if (!reuseOlder || olderFolderThreads?.cursor !== result.nextCursor) {
-    if (!state.threads.length) applyThreadSummaries(listed, listedIds);
+  else if (!reuseOlder || olderFolderThreads?.key !== key) {
+    if (!state.threads.size) applyThreadSummaries(listed);
     const older = [], seen = new Set();
     let cursor = result.nextCursor;
     while (cursor && !seen.has(cursor)) {
@@ -48,30 +48,20 @@ async function loadThreadSummaries({reuseOlder = false} = {}) {
       }
       cursor = page.nextCursor;
     }
-    olderFolderThreads = {cursor: result.nextCursor, threads: older};
+    olderFolderThreads = {key, threads: older};
   }
-  // 置顶会话可能已提前补到首页，翻页时只保留最新的一条。
-  for (const thread of olderFolderThreads?.threads || []) {
-    if (listedIds.has(thread.id)) continue;
-    listedIds.add(thread.id);
-    listed.push(thread);
-  }
-  applyThreadSummaries(listed, listedIds);
+  applyThreadSummaries(listed, olderFolderThreads?.threads);
   restoreSidebarPosition();
 }
 
-function applyThreadSummaries(listed, listedIds) {
-  const now = Date.now();
-  // 按响应到达时的侧栏合并。服务器首次列出同一 ID 后，直接使用正式记录。
-  const pending = state.threads.filter(thread => thread.pendingListUntil && !listedIds.has(thread.id) &&
-    (thread.pendingListUntil > now || thread.status?.type === 'active'));
-  const threads = [...pending, ...listed];
+function applyThreadSummaries(listed, older) {
+  const threads = threadIndex(state.threads, listed, older);
   const previousKey = currentSidebarProjectKey();
   const nextSignature = threadSummarySignature(threads), changed = nextSignature !== state.threadListSignature;
   state.threadListSignature = nextSignature;
   state.threads = threads;
-  const summary = state.active && listed.find(thread => thread.id === state.active.id);
-  if (summary) {
+  const summary = state.active && threads.get(state.active.id);
+  if (summary && !summary.pendingListUntil) {
     const {turns, status:previousStatus} = state.active;
     state.active = {...state.active, ...summary, sidebarProject: summary.sidebarProject, turns};
     renderThreadTitle();

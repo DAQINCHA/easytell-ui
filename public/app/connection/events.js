@@ -48,7 +48,7 @@ function onNotification(method, p) {
   if (method === 'thread/archived' || method === 'thread/unarchived' || method === 'thread/deleted') invalidateArchiveCount();
   if (method === 'thread/archived' || method === 'thread/deleted') {
     clearPendingQuestions(p.threadId);
-    const thread = state.threads.find(item => item.id === p.threadId);
+    const thread = state.threads.get(p.threadId);
     if (thread) delete thread.pendingListUntil;
     if (method === 'thread/deleted') {
       invalidateThreadSummaries();

@@ -119,14 +119,14 @@ async function searchMentionSuggestions(match) {
     renderComposerAutocomplete();
     return
   }
-  const tasks = state.threads.filter(thread => titleOf(thread).toLowerCase().includes(query.toLowerCase())).slice(0, 5).map(thread => ({
-    id: `task:${thread.id}`,
-    source: 'task',
-    threadId: thread.id,
-    title: titleOf(thread),
-    description: `任务 · ${shortPath(thread.cwd)}`,
-    icon: 'messageSquare'
-  })), cwd = currentComposerCwd();
+  const tasks = [], needle = query.toLowerCase(), cwd = currentComposerCwd();
+  for (const thread of state.threads.values()) {
+    const title = titleOf(thread);
+    if (!title.toLowerCase().includes(needle)) continue;
+    tasks.push({id:'task:'+thread.id, source:'task', threadId:thread.id, title,
+      description:'任务 · '+shortPath(thread.cwd), icon:'messageSquare'});
+    if (tasks.length === 5) break;
+  }
   if (!cwd) {
     autocompleteState.items = [
       {

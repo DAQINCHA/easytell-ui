@@ -1,6 +1,22 @@
 export const DEFAULT_TURN_PAGE_SIZE = 5;
 const RECENT_FOLDER_THREADS = 4;
 
+// Pinned rows may also occur on older pages. First occurrence wins. Keep
+// local starts at the front only until listed or their idle grace expires.
+export function threadIndex(previous, latest, older = [], now = Date.now()) {
+  const listed = new Map();
+  for (const page of [latest, older]) {
+    for (const row of page) if (!listed.has(row.id)) listed.set(row.id, row);
+  }
+  const pending = [];
+  for (const [id, row] of previous) {
+    if (row.pendingListUntil && !listed.has(id) && (row.pendingListUntil > now || row.status?.type === "active")) {
+      pending.push([id, row]);
+    }
+  }
+  return pending.length ? new Map([...pending, ...listed]) : listed;
+}
+
 // 版本按创建顺序保存。反向沿祖先找到根，正向收集整棵树，保留同级的原顺序。
 export function branchFamily(branches, root) {
   for (let i = branches.length - 1; i >= 0; i--) {
