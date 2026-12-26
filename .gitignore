@@ -2,6 +2,7 @@
 /easy-baton.service
 /easytell-ui.service
 /backups/
+/shells/swift/build/
 .env
 .env.*
 secrets/

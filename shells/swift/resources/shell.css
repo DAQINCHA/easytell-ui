@@ -1,0 +1,94 @@
+/* 侧栏右边缘跟随网格列一起移动。收起时已移出窗口，网页也会设置 inert，
+   无需再隐藏内容，避免 WebKit 展开时等到动画结束才重绘文字。 */
+:root:not(.mobile-device) #sidebar {
+  justify-self: end;
+  visibility: visible;
+  transform: none;
+  transition: none;
+}
+
+/* 保留网页原有的顶栏高度，分隔线画在内部，不占内容高度。 */
+:root .topbar {
+  border-bottom: 0;
+  -webkit-user-select: none;
+  user-select: none;
+}
+:root .topbar > .window-brand {
+  padding-left: var(--mac-controls-end, 84px);
+  container: mac-brand / inline-size;
+}
+:root:not(.mobile-device) .topbar > :is(.thread-heading, .top-actions) {
+  border-bottom: 0;
+  box-shadow: inset 0 -1px var(--app-border);
+}
+:root.sidebar-collapsed:not(.mobile-device) .topbar {
+  /* 两个 32px 按钮，间距 4px，右侧留 8px。 */
+  grid-template-columns: calc(var(--mac-controls-end, 84px) + 76px) minmax(0, 1fr) auto;
+}
+:root.sidebar-collapsed .window-brand {
+  box-shadow: inset 0 -1px var(--app-border);
+}
+:root .window-brand .sidebar-product { padding: 0 }
+@container mac-brand (max-width: 134px) {
+  .window-brand .sidebar-product { display: none }
+}
+
+/* 右面板浮动时分隔条可以一直拖到最左边，避开顶栏的按钮。 */
+:root [data-resize-panel="right"] { top: var(--mac-toolbar-height, 52px) }
+:root:not(.mac-fullscreen) dialog.image-viewer {
+  margin-top: var(--mac-toolbar-height, 52px);
+  height: calc(100dvh - var(--mac-toolbar-height, 52px) - 16px);
+}
+:root:not(.mac-fullscreen) #archiveDialog {
+  max-width: calc(100vw - 2 * var(--mac-controls-end, 84px));
+}
+#macHostSwitch {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  max-width: clamp(96px, 15vw, 170px);
+  margin-right: 4px;
+  padding: 0 9px;
+  border: 1px solid var(--app-border-default);
+  border-radius: 999px;
+  background: var(--app-input);
+  font: 500 12px/1 var(--ui);
+  color: var(--app-text-secondary);
+  cursor: pointer;
+  transition: background-color .15s, color .15s, border-color .15s;
+}
+#macHostSwitch::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--app-text-tertiary);
+}
+/* 只在远程 Agent 已连接时亮绿灯，断线和重连跟随网页已有的连接状态。 */
+#app:has(#statusDot.connected) #macHostSwitch[data-host-kind="remote"] {
+  color: var(--app-text);
+}
+#app:has(#statusDot.connected) #macHostSwitch[data-host-kind="remote"]::before {
+  background: var(--app-success);
+}
+#macHostSwitch span {
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+#macHostSwitch:hover, #macHostSwitch:focus-visible {
+  background: var(--surface-raised);
+  border-color: color-mix(in srgb, var(--app-text) 16%, transparent);
+  color: var(--app-text);
+}
+#macHostSwitch:focus-visible { outline: 2px solid var(--app-link); outline-offset: 1px }
+/* 窄窗口把后台任务缩为数量，给会话标题、设备和 Agent 按钮留出空间。 */
+@media (max-width: 1020px) {
+  .top-actions .bridge-status { font-size: 0; gap: 0; max-width: none }
+  .top-actions #agentActivityLabel { display: none }
+  .top-actions #agentActivityCount:not([hidden]) { display: inline; font-size: 12px }
+  #macHostSwitch { max-width: 110px }
+}

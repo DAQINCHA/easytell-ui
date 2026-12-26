@@ -8,7 +8,7 @@
 
 你可以在终端里开始一条对话，稍后用手机继续聊。切换 Agent 时，原来的任务会在后台继续运行。你也可以通过独立的团队入口共享指定的项目目录。
 
-[快速开始](#快速开始) · [日常使用](#日常使用) · [团队空间](#团队空间) · [数据与备份](#数据与备份) · [配置与开发](#配置与开发) · [运行维护指南](docs/operations.md)
+[快速开始](#快速开始) · [Mac 客户端](#mac-客户端) · [日常使用](#日常使用) · [团队空间](#团队空间) · [数据与备份](#数据与备份) · [配置与开发](#配置与开发) · [运行维护指南](docs/operations.md)
 
 ## 快速开始
 
@@ -39,6 +39,20 @@ node server.js
 > 请先读一下这个项目的说明，告诉我它有什么用途、从哪里开始看。请不要修改文件。
 
 如果要接着终端里的对话聊，等当前任务结束、退出该对话后，在个人网页里选择对应的 Agent，从侧栏搜索并打开原对话。避免在两端同时向同一条对话发消息。
+
+## Mac 客户端
+
+在装有 Xcode 或 Command Line Tools 的 Mac 上，从仓库根目录运行下面两条命令。构建脚本使用系统自带的 Swift 和 WebKit，生成适用于本机架构、最低支持 macOS 13 的应用。
+
+```sh
+./shells/swift/build.sh
+open shells/swift/build/EasyTell.app
+```
+
+- **已有服务器** 时，选「连接远程设备」，填入平时使用的 EasyTell 服务地址和端口，登录后在右上角切换 Agent。Mac 可以只保留 `EasyTell.app`，无需安装 Node.js 或 Agent。只连接可信设备，密码在登录页输入。
+- **使用这台 Mac** 会先连接本机已有的 EasyTell 服务，默认地址为 `http://127.0.0.1:8899/`。端口空闲时，客户端用本机 Node.js 24 或更高版本启动项目里的 `server.js`。请保留完整仓库，装好要使用的 Agent 并登录。移走应用后可在「设备 → 指定本机项目目录」选择仓库。
+
+按 ⇧⌘N 添加远程设备，⌘1 至 ⌘9 切换设备，也可以在「设备」菜单另开窗口。关闭最后一个窗口会退出客户端，**由客户端启动的本机服务也会停止，可能中断任务**。远程服务和独立启动的本机服务继续运行。更多设置见[客户端维护](docs/operations.md#mac-客户端)。
 
 ## 日常使用
 
@@ -156,6 +170,7 @@ Antigravity 的「归档」只在 EasyTell 内生效，可从「工具与设置 
 | --- | --- |
 | 服务端接口 | [lib/application.js](lib/application.js) 统一处理请求，配置、连接、权限、团队、会话、工作区和媒体各有独立目录 |
 | 公共网页 | [public/app/](public/app/) 按功能分组，[main.js](public/app/main.js) 和 [login.js](public/app/login.js) 分别负责主页面和登录页。图标等静态资源放在 [public/assets/](public/assets/) |
+| Mac 客户端 | [shells/swift/](shells/swift/) 管理窗口、设备和系统通知，网页端在 [desktop.js](public/app/ui/desktop.js) 对接 |
 | 前后端共用的代码 | [public/shared/](public/shared/) 存放两端都需要的消息、错误和路径处理逻辑，只放可以公开给浏览器的代码 |
 | 单个 Agent 的功能 | 后端放在 [lib/agents/](lib/agents/) 下，专属界面和样式放在 [public/agents/](public/agents/) 下，子目录使用相同的 Agent 编号 |
 

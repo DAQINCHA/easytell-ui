@@ -31,6 +31,21 @@ env -u EASYTELL_LISTEN EASYTELL_HOST=127.0.0.2 EASYTELL_SETUP_HOST=127.0.0.2 nod
 4. 需要局域网或 Tailscale 时，将 `EASYTELL_LISTEN` 设为服务器实际拥有的地址及允许来源的前缀长度。多个地址用逗号分隔，确认后再开放。同一入口下的所有 Agent 共用一个端口。普通 HTTP 本身不加密传输，请限制访问网络。
 5. 使用 systemd 用户服务时，给 `WorkingDirectory` 配置项目目录，`ExecStart` 使用完整的 Node 路径及 `server.js`，`PATH` 包含所选 CLI。按需设置 `EASYTELL_AGENT`、`EASYTELL_LISTEN`、`EASYTELL_DATA_DIR` 和工作区范围。服务可配置失败重试，随 `default.target` 启动。确认管理员凭据就绪、没有重复实例后，再由有权限的管理员启用该用户服务和用户常驻功能。用本页开头的命令核对运行状态。
 
+## Mac 客户端
+
+按[构建步骤](../README.md#mac-客户端)生成 `shells/swift/build/EasyTell.app`。[构建脚本](../shells/swift/build.sh)会生成图标，完成本地签名并核验最终应用。客户端从所选设备加载网页。网页更新通常只需按 ⌘R，改动 `shells/swift/` 中的代码或应用图标后需要重新构建。
+
+- 远程设备填写服务根地址，例如 `http://192.168.1.20:8899`。团队入口单独添加，使用管理员提供的团队端口。地址中不要带密码、路径或 `?agent=`。设备菜单切换服务器，网页右上角切换该服务器开放的 Agent。
+- 选择本机时，客户端用 `/api/health` 识别 EasyTell。某个 Agent 断开时仍能进入网页。端口被其他服务占用时，客户端会提示并停止尝试，不会关闭占用端口的程序。
+- 自动启动只监听 `127.0.0.1`，会忽略新旧的网络监听名单和首次设密地址。启动前确认同一份数据没有被其他端口的实例使用。退出客户端或更换本机项目目录前，先等本机任务完成。
+- 从终端启动客户端时可用 `EASYTELL_PORT` 指定本机端口，用 `EASYTELL_DIR` 指定可信的项目根目录，用 `EASYTELL_NODE` 指定 Node.js 可执行文件。自动启动的服务沿用 `EASYTELL_AGENT` 等项目设置。若复用了已有服务，启用名单以该服务为准。
+
+例如，先退出已运行的客户端，然后在仓库根目录执行以下命令，让客户端启动本机的三个入口。
+
+```sh
+EASYTELL_AGENT=codex,pi,agy ./shells/swift/build/EasyTell.app/Contents/MacOS/EasyTell
+```
+
 ## 更换入口组合
 
 - `EASYTELL_AGENT=both` 只代表 `codex,pi`。也可指定单项，或用逗号按优先顺序列出编号。未指定入口时优先打开首个可用项。旧的 `BATON_` 同名设置仍可使用，`EASYTELL_` 优先。切换组合时建议明确设置共用端口和数据目录。

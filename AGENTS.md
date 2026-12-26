@@ -12,6 +12,7 @@
 | `public/app/` | 本层只有主页面入口 `main.js` 和登录入口 `login.js`。公共网页功能按下表分组 |
 | `public/shared/` | 只收录前后端都实际使用、可公开的共用逻辑，例如消息、错误、媒体地址和附件路径处理。不得读取服务端文件、凭据或浏览器页面状态 |
 | `public/assets/` | 图片等静态资源。网站图标和安装图标统一放 `icons/` |
+| `shells/swift/` | Mac 客户端的 `Info.plist` 和 `build.sh`。原生代码放 `sources/`，仅由客户端注入的脚本和样式放 `resources/`。`build/` 只放本机构建产物，不提交 |
 
 ## 公共功能放在哪里
 
@@ -46,7 +47,7 @@
 
 - 两张登记表只能按需加载专属模块。长期声明必须在专属目录缺失时也能独立读取。网页登记表同时供服务端读取，不得访问页面、凭据或本机配置。
 - 两个 `agents/` 以外只放公共实现。公共模块按能力和声明处理数据，不写具体 Agent 的编号、专属格式、目录名或样式前缀。例如引用解析随功能加载，导出始终遮掉所有已登记格式的本地路径。[目录保护](lib/config/agent-compatibility.js)和[备份](lib/config/web-data.js)统一执行后端声明。
-- 所有 Agent 共用的 Mac 客户端接口集中在 [ui/desktop.js](public/app/ui/desktop.js)。客户端约定的字段名和事件名保持原样，不能用它们判断当前 Agent。
+- 所有 Agent 共用的 Mac 客户端网页接口集中在 [ui/desktop.js](public/app/ui/desktop.js)。与 [Mac 客户端](shells/swift/) 约定的字段名和事件名保持原样，不能用它们判断当前 Agent。客户端只管理设备、窗口、通知和本机服务，Agent 选择仍由网页和服务端负责。
 
 ## 调整路径时
 
