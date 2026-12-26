@@ -2,11 +2,11 @@ import { initAgent } from "./js/agent.js";
 import { initAgentActivity, refreshAgentActivity } from "./js/agent-activity.js";
 import { incompleteAttachment } from "./js/attachments.js";
 import { config, selectAgent, tabSelection } from "./js/access.js";
-import { captureDraft } from "./js/drafts.js";
+import { captureDraft, saveDraftBeforeNavigation } from "./js/drafts.js";
 import { resetAgentQuestions } from "./js/questions.js";
 import { handleImageError } from "./js/reply-media.js";
 import { initTeamSettings } from "./js/team-settings.js";
-import { initTeamGroups } from "./js/team-groups.js";
+import { initTeamGroups, teamPage } from "./js/team-groups.js";
 import { initShortcuts } from "./js/shortcuts.js";
 import { openArchives } from "./js/archives.js";
 import { initThreadSearch } from "./js/thread-search.js";
@@ -334,15 +334,15 @@ addEventListener('keydown', e => {
 addEventListener('resize', syncOverlayPanelMode);
 
 // 手动切换与通知跳转共用同一个入口，不能丢弃上传中的文件或待收回的草稿。
-function visitAgent(agentId, threadId) {
+function visitAgent(agentId, threadId, workspaceId) {
   const same = agentId === config.agent.id;
   const entry = config.entrances.find(row => row.id === agentId);
-  if (!same && (!entry || config.team)) return false;
+  if (!same && (!entry || (config.team && threadId))) return false;
   if ($('dialog[open]')) {
     toast('请先关闭当前窗口再切换');
     return false;
   }
-  if (same && (!threadId || state.active?.id === threadId)) {
+  if (same && !workspaceId && (!threadId || state.active?.id === threadId)) {
     setMobileSidebarOpen(false);
     if ($('#sidePanel').getAttribute('aria-modal') === 'true') setSidePanelOpen(false);
     state.readingHistory = false;
@@ -357,6 +357,12 @@ function visitAgent(agentId, threadId) {
   if (pending) {
     toast(pending.error ? '请先移除上传失败的附件' : '请等附件上传完成再切换');
     return false;
+  }
+  // 团队仅知道获准入口的名称，目标工作区和可用功能由服务端重新核定。
+  if (config.team && (!same || workspaceId)) {
+    if (!saveDraftBeforeNavigation()) return false;
+    location.assign(teamPage(entry || config.agent, workspaceId));
+    return true;
   }
   if (same) {
     if ($('#sidePanel').getAttribute('aria-modal') === 'true') setSidePanelOpen(false);
@@ -383,7 +389,7 @@ function visitAgent(agentId, threadId) {
 }
 
 function boot() {
-  if (config.team) initTeamGroups();
+  if (config.team) initTeamGroups(id => visitAgent(config.agent.id, '', id));
   startAgent();
 }
 
@@ -398,6 +404,7 @@ function startAgent() {
   if (config.team && !config.workspaceId) {
     $('#app').inert = true;
     $('#teamNotice').textContent = '暂无可用的工作区。管理员添加后，这里会自动打开。';
+    $('#teamNotice').append($('#agentPicker'));
     $('#teamNotice').hidden = false;
     connect();
     return;

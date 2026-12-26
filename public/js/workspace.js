@@ -1,4 +1,4 @@
-import { agentFetch, agentKey, agentStorage, tabSelection } from "./access.js";
+import { agentFetch, tabSelection } from "./access.js";
 import { resolveComposerPlaceholder } from "../ui-core.js";
 import { codexIcon } from "../codex-icons.js";
 import { beginPending } from "../ui-motion.js";
@@ -12,7 +12,8 @@ import { closeComposerAutocomplete, restoreComposerDraft } from "./composer.js";
 let folderBrowse = {path: '~', parent: null, selected: null};
 let folderListRequest = 0;
 let sharingSelection = null;
-const favoritesKey = 'easy-baton-folder-favorites';
+let folderAgent;
+const favoritesKey = () => ((folderAgent || state.config).storagePrefix ?? '') + 'easy-baton-folder-favorites';
 let favorites = new Set();
 
 function folderName(path) {
@@ -64,7 +65,7 @@ function renderFavorites() {
 function readFavorites() {
   let paths;
   try {
-    paths = JSON.parse(agentStorage.getItem(favoritesKey) || '[]');
+    paths = JSON.parse(localStorage.getItem(favoritesKey()) || '[]');
   } catch {
     paths = [];
   }
@@ -77,7 +78,7 @@ function saveFavorite(path, add) {
   if (add) next.add(path);
   else next.delete(path);
   try {
-    agentStorage.setItem(favoritesKey, JSON.stringify([...next]));
+    localStorage.setItem(favoritesKey(), JSON.stringify([...next]));
   } catch {
     alert('无法保存收藏，请检查浏览器是否允许此网站存储数据。');
     return;
@@ -93,7 +94,7 @@ function toggleFolderFavorite() {
 }
 
 window.addEventListener('storage', event => {
-  if ($('#folderDialog').open && (event.key === agentKey(favoritesKey) || event.key === null)) {
+  if ($('#folderDialog').open && (event.key === favoritesKey() || event.key === null)) {
     readFavorites();
     selectFolder(folderBrowse.selected);
   }
@@ -102,7 +103,8 @@ window.addEventListener('storage', event => {
 async function folderListing(path) {
   const params = new URLSearchParams({path});
   if ($('#folderShowHidden').checked) params.set('hidden', '1');
-  const response = await agentFetch(`/api/folders?${params}`);
+  if (folderAgent) params.set('agent', folderAgent.id);
+  const response = await (folderAgent ? fetch : agentFetch)(`/api/folders?${params}`);
   const data = await response.json();
   if (!response.ok) {
     const message = data.error === 'outside allowed roots' ? '此目录不在允许访问的范围内'
@@ -216,17 +218,18 @@ export function workspaceMenuKeydown(event, close) {
 
 $('#workspaceMenu').onkeydown = event => workspaceMenuKeydown(event, closeWorkspaceMenu);
 
-function openFolderPicker(onShare) {
+function openFolderPicker(onShare, agentId) {
   closeWorkspaceMenu();
   if (state.config.team) {
     if ($('#toggleSidebar').getAttribute('aria-expanded') !== 'true') setSidebarOpen(true);
     return setTeamWorkspaceMenuOpen(true);
   }
   sharingSelection = typeof onShare === 'function' ? onShare : null;
+  folderAgent = sharingSelection && state.config.entrances.find(agent => agent.id === agentId);
   $('#folderTitle').textContent = sharingSelection ? '添加团队工作区' : '选择项目文件夹';
   $('#folderConfirm').textContent = sharingSelection ? '下一步' : '使用此文件夹';
   $('#projectlessOption').hidden = Boolean(sharingSelection);
-  $('#folderDialog').onclose = () => { sharingSelection = null; };
+  $('#folderDialog').onclose = () => { folderListRequest++; sharingSelection = folderAgent = null; };
   readFavorites();
   $('#removedWorkspaces').open = false;
   if (sharingSelection) $('#removedWorkspaces').hidden = true;
@@ -240,7 +243,7 @@ function openFolderPicker(onShare) {
     $('#folderList .selected')?.classList.remove('selected');
   };
   $('#folderDialog').showModal();
-  loadFolders(state.projectless ? (state.config.defaultCwd || '~/projects') : ($('#projectPath').textContent || '~/projects'));
+  loadFolders(folderAgent?.defaultCwd || (state.projectless ? state.config.defaultCwd : $('#projectPath').textContent) || '~/projects');
   $('#projectlessOption').classList.toggle('selected', state.projectless)
 }
 

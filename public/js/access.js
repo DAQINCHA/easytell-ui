@@ -13,10 +13,11 @@ export function selectAgent(entry) {
 }
 
 // Keep streams, downloads and RPCs tied to this tab, including URLs already
-// rendered in previous messages. Team listeners have a fixed agent.
+// rendered in previous messages. Team requests also carry their workspace.
 export function apiPath(path) {
   if (!config.agent) return path;
-  const scope = config.team ? 'workspace=' + encodeURIComponent(config.workspaceId) : 'agent=' + encodeURIComponent(config.agent.id);
+  const scope = new URLSearchParams({agent:config.agent.id});
+  if (config.team) scope.set('workspace', config.workspaceId || '');
   return path + (path.includes('?') ? '&' : '?') + scope;
 }
 
@@ -27,9 +28,8 @@ export function agentFetch(path, options = {}) {
 
 // Preserve the old primary origin's keys. Theme and skin use localStorage
 // directly so they are shared by all agents on the same origin.
-export function agentKey(name) {
-  return (config.team ? '' : config.storagePrefix ?? '') + name;
-}
+const scopedKey = (source, name) => (source.storagePrefix ?? '') + name;
+export const agentKey = name => scopedKey(config, name);
 export const agentStorage = {
   getItem:key => localStorage.getItem(agentKey(key)),
   setItem:(key, value) => localStorage.setItem(agentKey(key), value),
@@ -39,8 +39,8 @@ export const agentStorage = {
 // 新标签页沿用上次打开的位置。此后只用当前标签页的选择，
 // 包括明确选了“新对话”的空值。刷新及切换 Agent 时也不会跟着其它页面跳转。
 export const tabSelection = {
-  getItem(key) {
-    const scoped = agentKey(key);
+  getItem(key, source = config) {
+    const scoped = scopedKey(source, key);
     const saved = sessionStorage.getItem(scoped);
     if (saved !== null) return saved || null;
     const initial = localStorage.getItem(scoped);
@@ -60,10 +60,10 @@ export function workspaceKey(name) {
 }
 
 // Messages and drafts keep absolute paths. Resolve this workspace's uploads
-// by attachment ID and filename so moving the data directory preserves links.
+// by Agent, workspace, attachment ID and filename after a data directory move.
 export function workspaceUploadPath(path) {
   if (!config.team || !config.uploadsDir || typeof path !== 'string') return path;
-  const match = path.match(/[\\/]workspaces[\\/]([a-f0-9]{64})[\\/]uploads[\\/](attachment-[a-z0-9]{6})[\\/]([^\\/\r\n]+)$/i);
-  if (!match || match[1] !== config.workspaceId) return path;
-  return [config.uploadsDir, match[2], match[3]].join(config.uploadsDir.includes('\\') ? '\\' : '/');
+  const match = path.match(/[\\/]([^\\/]+)[\\/]team[\\/]workspaces[\\/]([a-f0-9]{64})[\\/]uploads[\\/](attachment-[a-z0-9]{6})[\\/]([^\\/\r\n]+)$/i);
+  if (!match || match[1] !== config.agent.id || match[2] !== config.workspaceId) return path;
+  return [config.uploadsDir, match[3], match[4]].join(config.uploadsDir.includes('\\') ? '\\' : '/');
 }

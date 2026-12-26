@@ -1,4 +1,4 @@
-import { agentFetch } from "./access.js";
+import { agentFetch, config } from "./access.js";
 import { $, toast } from './context.js';
 import { openFolderPicker } from './workspace.js';
 import { setMobileSidebarOpen } from './panels.js';
@@ -60,7 +60,8 @@ export function initTeamSettings() {
   const dialog = $('#teamDialog'), form = $('#teamPasswordForm'), error = $('#teamError');
   const settings = $('#teamSettings'), toggle = $('#toggleTeam');
   const password = $('#teamPassword'), edit = $('#editTeamPassword');
-  let current, loading;
+  const agents = $('#teamAgents'), workspaceAgents = $('#teamWorkspaceAgents');
+  let current, loading, workspaceAgent;
 
   function showPassword(show) {
     form.reset();
@@ -69,42 +70,101 @@ export function initTeamSettings() {
     if (show) password.focus();
   }
 
-  function render(data) {
-    current = data;
-    settings.hidden = false;
-    error.textContent = data.error;
-    $('#teamStatus').textContent = data.online ? '团队访问已开启' : '团队访问已关闭';
-    toggle.textContent = data.enabled ? '关闭访问' : '开启访问';
-    toggle.className = data.online ? 'destructive' : 'primary';
-    edit.textContent = data.hasPassword ? '修改密码' : '设置密码';
-    const hosts = data.addresses.map(host => ['0.0.0.0','::'].includes(host) ? location.hostname : host);
-    $('#teamAddresses').replaceChildren(...hosts.map(host => addressRow(host, data.port)));
-    if (!hosts.length) $('#teamAddresses').textContent = '当前服务仅监听本机。请先配置局域网监听地址。';
+  function warning(agent) {
+    return agent.name + ' · ' + (agent.warning || '只向可信成员开放。成员共用服务账号和任务模板。');
+  }
+
+  function renderAgents(data) {
+    const allowed = data.agents.filter(agent => agent.allowed);
+    $('#teamWarning').textContent = allowed.map(warning).join('\n');
+    agents.replaceChildren();
+    for (const agent of data.agents) {
+      const label = document.createElement('label'), input = document.createElement('input');
+      input.type = 'checkbox';
+      input.value = agent.id;
+      input.checked = agent.allowed;
+      input.disabled = agent.allowed && allowed.length === 1;
+      if (input.disabled) label.title = '至少保留一个 Agent';
+      input.onchange = async () => {
+        const grant = input.checked;
+        if (data.enabled) {
+          const message = grant
+            ? '允许团队使用 ' + agent.name + '？已登录的成员也会立即获得权限。' +
+              (agent.workspaces.some(item => item.available) ? '' : '当前没有可用工作区，添加后成员才能使用。')
+            : '收回团队的 ' + agent.name + ' 权限？将尝试停止该 Agent 的团队任务并清空待发队列，保留工作区设置和历史对话。其他 Agent 不受影响。';
+          if (!confirm(message + '\n\n' + warning(agent))) {
+            input.checked = agent.allowed;
+            return;
+          }
+        }
+        const ids = data.agents.filter(row => row.id === agent.id ? grant : row.allowed).map(row => row.id);
+        if (!ids.length || !await change({action:'agents', agents:ids})) input.checked = agent.allowed;
+      };
+      label.append(input, agent.name);
+      agents.append(label);
+    }
+  }
+
+  function showWorkspaces(agent) {
+    workspaceAgent = agent;
+    for (const button of workspaceAgents.children) {
+      button.setAttribute('aria-pressed', String(button.dataset.agent === agent.id));
+    }
+    $('#addTeamWorkspace').title = '为 ' + agent.name + ' 添加工作区';
+    $('#teamWorkspaceHint').textContent = agent.allowed ? '' : agent.name + ' 尚未授权，配置工作区不会开放访问。';
     const list = $('#teamWorkspaceList');
     list.replaceChildren();
-    if (!data.workspaces.length) list.textContent = '请先为团队成员添加一个工作区。';
-    for (const {id, name, path, available} of data.workspaces) {
+    if (!agent.workspaces.length) list.textContent = agent.allowed
+      ? '尚未添加工作区，团队成员暂时无法使用 ' + agent.name + '。' : '尚未添加工作区。';
+    const agentId = agent.id;
+    for (const {id, name, path, available} of agent.workspaces) {
       const row = document.createElement('div'), title = document.createElement('strong');
       const detail = document.createElement('small'), buttons = document.createElement('div');
       row.className = 'team-root';
       title.textContent = name;
-      if (id === data.defaultId || !available) {
+      if (id === agent.defaultId || !available) {
         const badge = document.createElement('span');
         badge.textContent = available ? '默认' : '目录不可用';
         title.append(badge);
       }
       detail.textContent = path;
-      if (id !== data.defaultId && available) buttons.append(action('设为默认', () => change({action:'default', id})));
-      buttons.append(action('改名', () => editLabel('团队工作区名称', name, 80,
-        name => submit({action:'rename', id, name}))));
+      if (id !== agent.defaultId && available) buttons.append(action('设为默认', () => change({action:'default', agentId, id})));
+      buttons.append(action('改名', () => editLabel(agent.name + ' 团队工作区名称', name, 80,
+        name => submit({action:'rename', agentId, id, name}))));
       buttons.append(action('移除', () => {
-        if (confirm('停止分享“' + name + '”？将尝试停止该工作区的团队任务并清空待发队列，保留文件和对话。')) {
-          change({action:'remove', id});
+        if (confirm('从 ' + agent.name + ' 移除团队工作区“' + name + '”？将尝试停止该工作区的团队任务并清空待发队列，保留文件和对话。')) {
+          change({action:'remove', agentId, id});
         }
       }, 'destructive'));
       row.append(title, detail, buttons);
       list.append(row);
     }
+  }
+
+  function render(data) {
+    current = data;
+    settings.hidden = false;
+    error.textContent = data.error;
+    $('#teamStatus').textContent = data.online ? '团队访问已开启' : data.enabled ? '团队访问暂不可用' : '团队访问已关闭';
+    toggle.textContent = data.enabled ? '关闭访问' : '开启访问';
+    toggle.className = data.enabled ? 'destructive' : 'primary';
+    edit.textContent = data.hasPassword ? '修改密码' : '设置密码';
+    const hosts = data.addresses.map(host => ['0.0.0.0','::'].includes(host) ? location.hostname : host);
+    $('#teamAddresses').replaceChildren(...hosts.map(host => addressRow(host, data.port)));
+    if (!hosts.length) $('#teamAddresses').textContent = '当前服务仅监听本机。请先配置局域网监听地址。';
+    renderAgents(data);
+    workspaceAgents.replaceChildren();
+    for (const agent of data.agents) {
+      const button = action(agent.name, () => showWorkspaces(agent));
+      button.dataset.agent = agent.id;
+      button.setAttribute('aria-controls', 'teamWorkspaceList');
+      const count = document.createElement('small');
+      count.textContent = agent.workspaces.length;
+      button.append(count);
+      workspaceAgents.append(button);
+    }
+    const selected = workspaceAgent?.id || config.agent.id;
+    showWorkspaces(data.agents.find(agent => agent.id === selected) || data.agents[0]);
   }
 
   async function submit(change) {
@@ -135,6 +195,7 @@ export function initTeamSettings() {
   $('#manageTeam').hidden = false;
   $('#manageTeam').onclick = () => {
     setMobileSidebarOpen(false);
+    workspaceAgent = null;
     settings.hidden = true;
     dialog.showModal();
     change();
@@ -160,12 +221,15 @@ export function initTeamSettings() {
       error.textContent = '请先保存团队密码。';
       if (form.hidden) showPassword(true);
       else password.focus();
-    } else if (confirm('开启团队访问？' + $('#teamWarning').textContent)) {
+    } else if (confirm('开启团队访问？团队成员将共用同一个密码和入口。\n\n' + $('#teamWarning').textContent)) {
       change({action:'enable'});
     }
   };
-  $('#addTeamWorkspace').onclick = () => openFolderPicker(path => {
-    editLabel('团队工作区名称', path.split('/').filter(Boolean).at(-1) || path, 80,
-      name => submit({action:'add', path, name}));
-  });
+  $('#addTeamWorkspace').onclick = () => {
+    const {id:agentId, name:agentName} = workspaceAgent;
+    openFolderPicker(path => {
+      editLabel(agentName + ' 团队工作区名称', path.split('/').filter(Boolean).at(-1) || path, 80,
+        name => submit({action:'add', agentId, path, name}));
+    }, agentId);
+  };
 }

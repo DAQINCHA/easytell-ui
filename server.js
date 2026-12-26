@@ -4,26 +4,20 @@ import { createApplication } from "./lib/application.js";
 import { createActivityFeed } from "./lib/agent-activity.js";
 import { engines, selectEngines } from "./lib/agents/registry.js";
 import { createAdminLogin } from "./lib/password-store.js";
+import { createTeamAccess } from "./lib/team-access.js";
 import { createTemplateStore } from "./lib/library.js";
 import { networkListeners } from "./lib/server-security.js";
 
 const enabled = selectEngines(process.env.BATON_AGENT || "both");
 const port = Number(process.env.BATON_PORT || process.env.PORT ||
   process.env["BATON_" + enabled[0].id.toUpperCase() + "_PORT"] || 8911);
-const used = new Set();
+const oldPort = enabled.length === 1 ? process.env["BATON_" + enabled[0].id.toUpperCase() + "_TEAM_PORT"]
+  : process.env.BATON_CODEX_TEAM_PORT;
+const teamPort = Number(process.env.BATON_TEAM_PORT || oldPort || (enabled.length === 1 ? port + 1 : 8912));
 const root = resolve(process.env.BATON_DATA_DIR || resolve(import.meta.dirname, "data"));
 const listeners = networkListeners(process.env.BATON_LISTEN, process.env.BATON_HOST || "127.0.0.1");
-function reserve(value) {
-  if (!Number.isInteger(value) || value < 1 || value > 65535 || used.has(value)) {
-    throw new Error("管理员和团队端口必须有效且互不重复");
-  }
-  used.add(value);
-  return value;
-}
-reserve(port);
-for (const engine of enabled) {
-  const configured = process.env["BATON_" + engine.id.toUpperCase() + "_TEAM_PORT"];
-  engine.teamPort = reserve(Number(configured || (enabled.length === 1 ? port + 1 : engine.teamPort)));
+if (port === teamPort || [port, teamPort].some(n => !Number.isInteger(n) || n < 1 || n > 65535)) {
+  throw new Error("管理员和团队端口必须有效且互不重复");
 }
 
 const apps = new Map();
@@ -32,6 +26,7 @@ const activityFeed = enabled.length > 1 ? createActivityFeed() : null;
 const reservedRoots = engines.flatMap(engine => engine.protectedRoots?.() || []);
 const protectedRoots = () => [...reservedRoots, ...[...apps.values()].flatMap(app => app.protectedRoots())];
 const admin = createAdminLogin(root, enabled);
+const teamAccess = createTeamAccess({root, enabled, admin, teamPort, listeners, listen:() => listen(teamPort, true)});
 const templates = createTemplateStore(root, engines);
 const entrances = [];
 let servers = [];
@@ -39,7 +34,7 @@ let closing = false;
 
 // The agent belongs to this request, never to a shared login or a server-wide
 // selection. Open tabs, running turns and event streams can use different agents.
-async function listen(number, teamId = null) {
+async function listen(number, team = false) {
   const sockets = listeners.map(({address, sources}) => createServer((req, res) => {
     function reject(status, error) {
       res.writeHead(status, {"content-type":"application/json; charset=utf-8", "cache-control":"no-store"});
@@ -54,11 +49,21 @@ async function listen(number, teamId = null) {
     try { url = new URL(req.url || "/", "http://localhost"); }
     catch { return reject(400, "Invalid request URL"); }
     const ids = url.searchParams.getAll("agent");
-    if (ids.length > 1 || (teamId && ids.length && ids[0] !== teamId)) return reject(400, "无效的 Agent");
-    const app = apps.get(teamId ?? ids[0] ?? enabled[0].id);
+    if (ids.length > 1 || url.searchParams.getAll("workspace").length > 1) return reject(400, "无效的入口参数");
+    const selected = ids[0] ?? (team ? teamAccess.entrances()[0]?.id : enabled[0].id);
+    if (team && !teamAccess.allows(selected)) {
+      // A bookmark or a reconnect can outlive a grant. Never route an API
+      // request intended for one Agent to a different Agent.
+      if (selected && ["/", "/index.html"].includes(url.pathname) && teamAccess.entrances().length) {
+        res.writeHead(302, {location:"/", "cache-control":"no-store"});
+        return res.end();
+      }
+      return reject(403, "该 Agent 未开放团队访问");
+    }
+    const app = apps.get(selected);
     if (!app) return reject(404, "未启用此 Agent");
-    req.team = Boolean(teamId);
-    req.agent = teamId || "admin";
+    req.team = team;
+    req.agent = team ? teamAccess.cookieKey() : "admin";
     app.handleHttp(req, res, url).catch(() => {
       if (res.headersSent) res.destroy();
       else reject(500, "WebUI request failed");
@@ -69,7 +74,7 @@ async function listen(number, teamId = null) {
     server.once("error", reject);
     server.listen(number, address, () => {
       server.off("error", reject);
-      console.log(`Easy Baton${teamId ? " " + teamId + " team" : ""} listening on http://${address}:${number}`);
+      console.log(`Easy Baton${team ? " team" : ""} listening on http://${address}:${number}`);
       resolve();
     });
   })));
@@ -87,6 +92,7 @@ async function shutdown(code = 0) {
   const timeout = setTimeout(() => process.exit(1), 6500);
   timeout.unref();
   for (const server of servers) { server.close(); server.closeAllConnections(); }
+  teamAccess.close();
   await Promise.allSettled([...apps.values()].map(app => app.close()));
   process.exitCode = code;
 }
@@ -94,13 +100,13 @@ try {
   for (const engine of enabled) {
     const app = createApplication({
       engine, entrances, activityFeed, appRoot:import.meta.dirname, dataDir:resolve(root, engine.id),
-      admin, templates, port, listeners, protectedRoots, listenTeam:number => listen(number, engine.id),
+      admin, templates, listeners, protectedRoots, teamAccess,
     });
     apps.set(engine.id, app);
     entrances.push(app.entrance);
   }
   servers = await listen(port);
-  for (const app of apps.values()) app.resumeTeam();
+  teamAccess.resume();
   process.once("SIGINT", () => shutdown());
   process.once("SIGTERM", () => shutdown());
 } catch (error) {

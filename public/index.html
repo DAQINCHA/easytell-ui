@@ -383,7 +383,6 @@ __STARTUP__
       <strong id="teamStatus" role="status"></strong>
       <button type="button" id="toggleTeam"></button>
     </div>
-    <p id="teamWarning"></p>
     <div id="teamAddresses"></div>
     <div class="tool-row team-divider">
       <strong>团队密码</strong><button type="button" id="editTeamPassword" aria-expanded="false" aria-controls="teamPasswordForm">设置密码</button>
@@ -394,8 +393,15 @@ __STARTUP__
       <div class="tool-row"><button type="button" id="cancelTeamPassword">取消</button><button type="submit" class="primary">保存密码</button></div>
     </form>
     <div class="tool-row team-divider">
+      <strong id="teamAgentsLabel">允许使用的 Agent</strong>
+      <div id="teamAgents" role="group" aria-labelledby="teamAgentsLabel"></div>
+    </div>
+    <p id="teamWarning"></p>
+    <div class="tool-row team-divider">
       <strong>团队工作区</strong><button type="button" id="addTeamWorkspace">＋ 添加工作区</button>
     </div>
+    <div id="teamWorkspaceAgents" role="group" aria-label="选择要管理工作区的 Agent"></div>
+    <p id="teamWorkspaceHint"></p>
     <div id="teamWorkspaceList"></div>
   </div>
   <p id="teamError" role="alert"></p>

@@ -2,6 +2,7 @@ import { agentFetch, apiPath, config } from './access.js';
 import { updateAgentActivity, setActivityOnline } from './agent-activity.js';
 import { receiveActivityNotices } from './notifications.js';
 import { updateTeamWorkspaces } from './team-groups.js';
+import { captureDraft } from './drafts.js';
 import { discardSentDrafts, renderQueue, syncCompactHint } from "./queue.js";
 import { createBridgeError } from "../bridge-errors.js";
 import { filterAppModels } from "../ui-core.js";
@@ -146,8 +147,9 @@ function handle(message) {
   }
   if (message.type === 'host/workspaces') return updateTeamWorkspaces(message);
   if (message.type === 'host/signedOut') {
-    state.events.close();
-    state.connected = false;
+    if (config.team) captureDraft();
+    disconnect();
+    if (config.team && message.redirect) return location.replace('/');
     if (!message.disabled) return location.reload();
     for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
     $('#app').inert = true;

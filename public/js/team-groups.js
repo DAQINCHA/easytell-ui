@@ -1,6 +1,8 @@
 import { codexIcon } from '../codex-icons.js';
 import { teamGroupReorder } from '../ui-core.js';
-import { config, workspaceKey } from './access.js';
+import { agentKey, config, tabSelection, workspaceKey } from './access.js';
+import { refreshAgentActivity } from './agent-activity.js';
+import { captureDraft } from './drafts.js';
 import { $, state, toast } from './context.js';
 import { rpc } from './bridge.js';
 import { renderThreads, showEmpty } from './threads.js';
@@ -9,7 +11,9 @@ import { editLabel } from './team-settings.js';
 import { dismissMenuOutside } from './settings.js';
 import { closeWorkspaceMenu, workspaceMenuKeydown } from './workspace.js';
 
-const defaultKey = workspaceKey('easy-baton-default-group');
+const defaultKey = agentKey(workspaceKey('easy-baton-default-group'));
+const lastWorkspace = 'easy-baton-team-workspace';
+let visitWorkspace;
 const ungrouped = {id:'', name:'未分组'};
 const groups = () => state.library.groups || [];
 const find = id => groups().find(group => group.id === id);
@@ -153,10 +157,22 @@ export function setTeamWorkspaceMenuOpen(open) {
   else if (restoreFocus) button.focus({preventScroll:true});
 }
 
-export function updateTeamWorkspaces({workspaces, defaultId}) {
+export function teamPage(entry, workspace = tabSelection.getItem(lastWorkspace, entry)) {
+  return '/?' + new URLSearchParams({agent:entry.id, workspace:workspace || ''});
+}
+
+export function updateTeamWorkspaces({workspaces, defaultId, entrances}) {
+  if (!config.team) return;
+  if (Array.isArray(entrances)) {
+    config.entrances = entrances;
+    refreshAgentActivity();
+  }
   const current = workspaces.find(row => row.id === config.workspaceId);
   if (!current) {
-    if (config.workspaceId || defaultId) location.replace(defaultId ? '/?workspace=' + defaultId : '/');
+    if (config.workspaceId || defaultId) {
+      captureDraft();
+      location.replace(teamPage(config.agent, defaultId || ''));
+    }
     return;
   }
   config.workspaces = workspaces;
@@ -165,7 +181,7 @@ export function updateTeamWorkspaces({workspaces, defaultId}) {
   const focused = menu.contains(document.activeElement) && document.activeElement.value;
   choices(menu, current.id, id => {
     setTeamWorkspaceMenuOpen(false);
-    if (id !== current.id) location.assign('/?workspace=' + encodeURIComponent(id));
+    if (id !== current.id) visitWorkspace(id);
   }, workspaces);
   if (focused) {
     const target = [...menu.children].find(row => row.value === focused);
@@ -178,7 +194,8 @@ export function updateTeamWorkspaces({workspaces, defaultId}) {
   }
 }
 
-export function initTeamGroups() {
+export function initTeamGroups(onVisitWorkspace) {
+  visitWorkspace = onVisitWorkspace;
   window.addEventListener('storage', event => {
     if (event.key === defaultKey) renderThreads();
   });
@@ -198,7 +215,8 @@ export function initTeamGroups() {
   };
   menu.onkeydown = event => workspaceMenuKeydown(event, close);
   dismissMenuOutside(button, menu, close);
-  if (config.workspaceId) history.replaceState(null, '', '/?workspace=' + config.workspaceId);
+  tabSelection.setItem(lastWorkspace, config.workspaceId || null);
+  history.replaceState(null, '', teamPage(config.agent, config.workspaceId || ''));
   updateTeamWorkspaces(config);
   initDrag();
 }

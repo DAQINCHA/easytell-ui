@@ -81,6 +81,17 @@ function describe(entry) {
 
 export function refreshAgentActivity() {
   const button = $('#agentPicker');
+  if (config.team) {
+    // 团队入口只显示授权名单，不订阅或推断其他 Agent 的任务状态。
+    const panel = $('#agentActivityPanel');
+    button.disabled = config.entrances.length < 2;
+    button.setAttribute('aria-label', config.agent.name + (button.disabled ? '' : '，切换 Agent'));
+    if (panel.open) {
+      if (button.disabled) panel.close();
+      else renderList(config.entrances.map(entry => ({entry})));
+    }
+    return;
+  }
   if (button.disabled) return;
   const agents = config.entrances.map(describe);
   const background = agents.filter(a => a.entry.id !== config.agent.id && a.priority);
@@ -120,7 +131,7 @@ function renderList(agents) {
   for (const {entry, kind, labels, rows, data} of agents) {
     const group = document.createElement('section');
     group.dataset.agent = entry.id;
-    group.dataset.state = kind;
+    if (kind) group.dataset.state = kind;
     const bar = document.createElement('div');
     bar.className = 'agent-summary';
     group.append(bar);
@@ -135,14 +146,18 @@ function renderList(agents) {
       return button;
     };
     const agent = link();
-    agent.innerHTML = '<span class="agent-light"></span><strong></strong><small></small>';
+    agent.innerHTML = config.team ? '<strong></strong>' : '<span class="agent-light"></span><strong></strong><small></small>';
     agent.querySelector('strong').textContent = entry.name;
-    agent.querySelector('small').textContent = labels.join(' · ');
+    if (labels) agent.querySelector('small').textContent = labels.join(' · ');
     if (entry.id === config.agent.id) {
       agent.setAttribute('aria-current', 'true');
       agent.querySelector('strong').insertAdjacentHTML('afterend', codexIcon('check'));
     }
     bar.append(agent);
+    if (config.team) {
+      list.append(group);
+      continue;
+    }
     if (kind === 'offline' && online) {
       const button = document.createElement('button');
       button.type = 'button';
@@ -182,10 +197,14 @@ function renderList(agents) {
 }
 
 export function initAgentActivity(onVisit) {
-  if (!config.activityFeed || config.team || config.entrances.length < 2) return;
+  if (!config.team && (!config.activityFeed || config.entrances.length < 2)) return;
   visit = onVisit;
   const button = $('#agentPicker'), panel = $('#agentActivityPanel');
-  button.disabled = false;
+  if (config.team) {
+    $('#agentActivityTitle').textContent = '切换 Agent';
+    panel.querySelector('[data-dismiss]').setAttribute('aria-label', '关闭 Agent 列表');
+  }
+  button.disabled = config.entrances.length < 2;
   button.setAttribute('aria-haspopup', 'dialog');
   button.setAttribute('aria-controls', panel.id);
   button.setAttribute('aria-expanded', 'false');

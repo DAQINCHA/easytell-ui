@@ -1,4 +1,4 @@
-import { agentKey } from './access.js';
+import { agentKey, config, workspaceUploadPath } from './access.js';
 import { $, state, toast } from './context.js';
 import { incompleteAttachment, mergeWithdrawnDraft, readUserInput, uploadName } from './attachments.js';
 
@@ -66,7 +66,12 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function validMention(item) {
-  if (item?.source === 'attachment') return !!item.title && item.title === uploadName(item.path) && !item.preview && !item.controller;
+  if (item?.source === 'attachment') {
+    if (!item.title || item.title !== uploadName(item.path) || item.preview || item.controller) return false;
+    if (!config.team) return true;
+    const path = workspaceUploadPath(item.path).replaceAll('\\', '/');
+    return path.split('/').slice(0, -2).join('/') === config.uploadsDir?.replaceAll('\\', '/');
+  }
   if (typeof item?.id !== 'string' || typeof item.title !== 'string') return false;
   if (!['file', 'folderOpen', 'messageSquare', 'wrench'].includes(item.icon)) return false;
   if (item.source === 'skill') return typeof item.name === 'string' && typeof item.path === 'string';
@@ -100,7 +105,7 @@ export function restoreDraft(threadId, cwd) {
   const {text, files} = readUserInput([{type:'text', text:$('#prompt').value}]);
   if (files.length) {
     $('#prompt').value = text;
-    state.composerMentions.push(...files);
+    state.composerMentions.push(...files.filter(validMention));
   }
 }
 
@@ -135,6 +140,15 @@ export function attachDraftToThread(threadId) {
 export function captureDraft() {
   flush();
   return serialize();
+}
+
+// 团队切换会重新打开页面，内存里的未保存草稿无法带到新页面。
+export function saveDraftBeforeNavigation() {
+  scheduleDraftSave();
+  flush();
+  if (![...unsaved.values()].some(Boolean)) return true;
+  toast('浏览器未能保存草稿，请先复制正文并检查存储空间。', 5200);
+  return false;
 }
 
 export function clearSentDraft(threadId, submitted) {
