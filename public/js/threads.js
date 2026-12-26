@@ -469,8 +469,14 @@ async function deleteThread(thread) {
   if (state.queues.has(id)) return toast('请先处理会话中的队列或压缩操作');
   const warning = features.nativeTree?.deletionWarning() ?? '这将永久删除此会话及其子会话。';
   if (!confirm(`删除“${titleOf(current)}”？\n${warning}`)) return;
+  const params = {threadId:id};
+  if (state.config.capabilities.confirmNativeDelete) {
+    const scope = state.config.team ? '所有团队成员都会失去这条记录。' : '';
+    if (!confirm(`再次确认永久删除“${titleOf(current)}”？\n将调用 ${state.config.agent.name} 官方命令，删除原始会话及其子会话和压缩备份。${scope}此操作无法撤销。\n只想从侧栏移除，可取消后选择「归档」。`)) return;
+    params.confirmDelete = id;
+  }
   try {
-    await rpc('thread/delete', {threadId:id});
+    await rpc('thread/delete', params);
     deleteThreadDraft(id);
     features.plan?.deletePlanAnswers(id);
     deleteThreadModel(id);

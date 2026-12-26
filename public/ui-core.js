@@ -28,14 +28,16 @@ export function createLatestRequestGate() {
 
 export function selectModelState(models, requestedModel) {
   const catalog = Array.isArray(models) ? models : [];
+  // 旧版可能把模型和强度作为一个编号保存，按目录还原原来的两个选项。
+  const matchesVariant = item => requestedModel && item.modelId === requestedModel;
   const selected = catalog.find((item) => item.model === requestedModel)
+    || catalog.find(item => item.supportedReasoningEfforts?.some(matchesVariant))
     || catalog.find((item) => item.isDefault)
     || catalog[0]
     || { model: "", defaultReasoningEffort: "medium", supportedReasoningEfforts: [] };
   const efforts = (selected.supportedReasoningEfforts || []).map((item) => item.reasoningEffort).filter(Boolean);
-  const effort = efforts.includes(selected.defaultReasoningEffort)
-    ? selected.defaultReasoningEffort
-    : (efforts[0] || selected.defaultReasoningEffort || "medium");
+  const preferred = selected.supportedReasoningEfforts?.find(matchesVariant)?.reasoningEffort ?? selected.defaultReasoningEffort;
+  const effort = efforts.includes(preferred) ? preferred : (efforts[0] || preferred || "medium");
   return { model: selected.model, effort, efforts: efforts.length ? efforts : [effort] };
 }
 
