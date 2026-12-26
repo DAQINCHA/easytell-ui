@@ -937,6 +937,7 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
 #cliVersionInfo[data-update] #cliVersion::before {
   content:""; display:inline-block; width:7px; height:7px; margin-right:6px;
   vertical-align:1px; border-radius:50%; background:var(--app-approval);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--app-approval) 18%,transparent);
 }
 .tool-value { margin-left:auto; color:var(--app-text-secondary); font-size:12px; font-variant-numeric:tabular-nums }
 .tool-value + .icon-slot { margin-left:-6px }
