@@ -11,6 +11,7 @@ import { questionReplies, renderAssistantMarkdown, renderFileMarkdown, renderIte
 import { showQuestionRecord, showQuestionReplies } from "./questions.js";
 import {
   activityItemId,
+  activityRow,
   activityOutput,
   addActivity,
   createActivityGroup,
@@ -284,7 +285,7 @@ function upsertItem(item, turnId, root = $('#conversation'), changed = null, ste
       content: joinActivityText(item.content).trim() ? item.content : previous?.content,
     };
     if (!summarizeActivity(item).active && !activityOutput(item)) {
-      const group = state.turns.get(turnId)?.querySelector(`[data-item-id="${CSS.escape(String(item.id))}"]`)?.closest('[data-agent-activity-group]');
+      const group = activityRow(turnId, item.id)?.closest('[data-agent-activity-group]');
       group?.remove();
       state.activityItems.get(turnId)?.delete(String(item.id));
       syncWorkedForDivider(turnId);

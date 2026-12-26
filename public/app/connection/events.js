@@ -3,7 +3,7 @@ import { icon as uiIcon } from "../ui/icons.js";
 import { requestWaitingState } from "../../shared/agent-messages.js";
 import { buildApprovalModel, permissionRows } from "../messages/surfaces.js";
 import { patchAssistantMarkdown } from "../messages/rendering.js";
-import { applyTerminalInteraction, ensureActivity, updateActivitySummary } from "../messages/activity.js";
+import { activityRow, applyTerminalInteraction, ensureActivity, updateActivitySummary } from "../messages/activity.js";
 import { $, escapeHtml, hasComposerInput, scrollBottom, state, toast } from "../ui/context.js";
 import { pendingApprovals, respondToAgent } from "./bridge.js";
 import { resumeFollowingBeforeUpdate, subscribeToLoadedThread } from "../threads/history.js";
@@ -117,23 +117,28 @@ function onNotification(method, p) {
   else if (method === 'item/reasoning/summaryTextDelta') upsertReasoningDelta(p, 'summary');
   else if (method === 'item/reasoning/textDelta') upsertReasoningDelta(p, 'content');
   else if (method === 'item/commandExecution/outputDelta') {
-    const turn = state.turns.get(p.turnId), row = turn?.querySelector(`[data-item-id="${CSS.escape(p.itemId)}"]`), item = state.activityItems.get(p.turnId)?.get(String(p.itemId));
+    const row = activityRow(p.turnId,p.itemId), item = state.activityItems.get(p.turnId)?.get(String(p.itemId));
     if (item) item.aggregatedOutput = (item.aggregatedOutput || '')+(p.delta || '');
     if (row) {
       const target = row.nextElementSibling.querySelector('.command-shell-output pre') || row.nextElementSibling;
-      target.textContent = (target.classList.contains('empty') ? '' : target.textContent || '')+(p.delta || '');
-      target.classList.remove('empty')
+      if (target.classList.contains('empty')) {
+        target.textContent = '';
+        target.classList.remove('empty');
+      }
+      if (p.delta) {
+        if (target.lastChild?.nodeType === Node.TEXT_NODE) target.lastChild.appendData(p.delta);
+        else target.append(p.delta);
+      }
     }
   }
   else if (method === 'item/commandExecution/terminalInteraction') applyTerminalInteraction(p)
-  else if (method === 'item/fileChange/outputDelta') {
-    const itemId = String(p.itemId), current = state.activityItems.get(p.turnId)?.get(itemId), item = current?.type === 'fileChange' ? {...current, status: 'inProgress'} : {id: itemId, type: 'fileChange', status: 'inProgress', changes: []};
-    item.aggregatedOutput = (item.aggregatedOutput || '')+(p.delta || '');
-    upsertItem(item, p.turnId)
-  }
-  else if (method === 'item/fileChange/patchUpdated') {
-    const itemId = String(p.itemId), current = state.activityItems.get(p.turnId)?.get(itemId), item = current?.type === 'fileChange' ? {...current, status: 'inProgress', changes: p.changes || []} : {id: itemId, type: 'fileChange', status: 'inProgress', changes: p.changes || []};
-    upsertItem(item, p.turnId)
+  else if (method === 'item/fileChange/outputDelta' || method === 'item/fileChange/patchUpdated') {
+    const id = String(p.itemId), current = state.activityItems.get(p.turnId)?.get(id);
+    const item = current?.type === 'fileChange' ? {...current} : {id, type:'fileChange', changes:[]};
+    item.status = 'inProgress';
+    if (method === 'item/fileChange/patchUpdated') item.changes = p.changes || [];
+    else item.aggregatedOutput = (item.aggregatedOutput || '') + (p.delta || '');
+    upsertItem(item, p.turnId);
   }
   else if (method === 'turn/diff/updated') {
     if (p.threadId && state.active?.id && p.threadId !== state.active.id) return;

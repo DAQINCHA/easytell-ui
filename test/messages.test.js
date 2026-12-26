@@ -4,7 +4,7 @@ import { buildSessionExport } from "../public/app/threads/export.js";
 import { mergeWithdrawnDraft, buildUserInput, readUserInput } from "../public/app/media/attachments.js";
 import { questionAnswerText, questionReplies } from "../public/app/messages/rendering.js";
 import { renderMarkdown, renderMarkdownIncremental } from "../public/app/messages/markdown.js";
-import { buildApprovalModel, summarizeActivity } from "../public/app/messages/surfaces.js";
+import { activityGroupSummary, buildApprovalModel, summarizeActivity } from "../public/app/messages/surfaces.js";
 import { agentMessageText } from "../public/shared/agent-messages.js";
 
 const user = text => ({type:"userMessage",content:[{type:"text",text}]});
@@ -108,5 +108,23 @@ test("审批拒绝和实际执行失败的提示始终有别，选项不超出�
     const model = buildApprovalModel({method:"item/commandExecution/requestApproval",params:{availableDecisions}});
     const actions = [model.primary,model.deny,...model.options].filter(Boolean);
     assert.deepEqual(actions.map(a => a.decision).sort(),availableDecisions.toSorted());
+  }
+});
+
+test("拒绝的命令不计入执行数，最新运行中的操作优先于已完成摘要", () => {
+  const command = status => ({type:"commandExecution",status,command:"npm start"});
+  for (let n = 1; n <= 8; n++) for (let declines = 0; declines <= n; declines++) {
+    const items = Array.from({length:n},(_,i) => command(i < declines ? "declined" : "completed"));
+    for (const order of [items,items.toReversed()]) {
+      const group = activityGroupSummary(order);
+      const parts = [];
+      if (declines < n) parts.push("已运行 "+(n-declines)+" 条命令");
+      if (declines) parts.push("已拒绝 "+declines+" 条命令");
+      assert.equal(group.label,parts.join("、"));
+      assert.equal(group.active,false);
+      const latest = {type:"webSearch",status:"running"};
+      const busy = activityGroupSummary([command("inProgress"),...order,latest,command("completed")]);
+      assert.deepEqual(busy,{active:true,label:"正在搜索网页",item:latest});
+    }
   }
 });

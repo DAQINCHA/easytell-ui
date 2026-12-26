@@ -185,82 +185,81 @@ function explorationCommand(command = "") {
   return null;
 }
 
+const taskLabels = {
+  spawnAgent: ["正在启动子任务", "已启动子任务"],
+  sendInput: ["正在向子任务发送消息", "已向子任务发送消息"],
+  resumeAgent: ["正在恢复子任务", "已恢复子任务"],
+  wait: ["正在等待子任务", "已等待子任务"],
+  closeAgent: ["正在关闭子任务", "已关闭子任务"],
+};
+
 export function summarizeActivity(item) {
-  const status = item.status || "completed";
-  const active = status === "inProgress" || status === "running" || status === "pendingInit";
+  const {type, status} = item;
+  const active = ["inProgress", "running", "pendingInit"].includes(status);
   const failed = ["failed", "declined", "errored", "interrupted", "cancelled", "canceled"].includes(status);
-  if (item.type === "imageView") {
+  const tone = failed ? "error" : active ? "active" : "success";
+  const info = (label, detail, category) => category
+    ? {label, detail, category, active, tone} : {label, detail, active, tone};
+  if (type === "imageView") {
     const paths = item.imagePaths || [];
-    const count = paths.length;
-    return {
-      label: active ? "正在查看图片" : failed ? "图片查看失败" : "已查看图片",
-      detail: count === 1 ? paths[0] : count ? `${count} 张图片` : "",
-      category: "image",
-      active,
-      tone: failed ? "error" : active ? "active" : "success",
-    };
+    return info(active ? "正在查看图片" : failed ? "图片查看失败" : "已查看图片",
+      paths.length === 1 ? paths[0] : paths.length ? paths.length + " 张图片" : "", "image");
   }
-  if (item.type === "commandExecution") {
-    const command = item.command || (item.commandActions || []).map((action) => action?.command).filter(Boolean).join("\n");
-    const exploration = explorationCommand(command);
-    if (exploration && !failed) return {
-      label: active ? exploration.activeLabel : exploration.completedLabel,
-      detail: exploration.detail,
-      category: exploration.category,
-      active,
-      tone: active ? "active" : "success",
-    };
-    return {
-      label: active ? "正在运行命令" : status === "declined" ? "已拒绝命令" : failed ? "命令运行失败" : "已运行命令",
-      detail: command || "",
-      category: "command",
-      active,
-      tone: failed ? "error" : active ? "active" : "success",
-    };
+  if (type === "commandExecution") {
+    const command = item.command || (item.commandActions || []).map(a => a?.command).filter(Boolean).join("\n");
+    const exploration = !failed && explorationCommand(command);
+    if (exploration) return info(active ? exploration.activeLabel : exploration.completedLabel, exploration.detail, exploration.category);
+    return info(active ? "正在运行命令" : status === "declined" ? "已拒绝命令" : failed ? "命令运行失败" : "已运行命令",
+      command, "command");
   }
-  if (item.type === "fileChange") {
-    const count = item.changes?.length || 0;
-    return {
-      label: active ? "正在编辑文件" : failed ? "文件编辑失败" : count === 1 ? "已编辑 1 个文件" : "已编辑文件",
-      detail: (item.changes || []).map((change) => change.path || change.filePath).filter(Boolean).join(", "),
-      active,
-      tone: failed ? "error" : active ? "active" : "success",
-    };
+  if (type === "fileChange") {
+    const changes = item.changes || [];
+    return info(active ? "正在编辑文件" : failed ? "文件编辑失败" : changes.length === 1 ? "已编辑 1 个文件" : "已编辑文件",
+      changes.map(c => c.path || c.filePath).filter(Boolean).join(", "));
   }
-  if (item.type === "collabAgentToolCall") {
-    const receivers = item.receiverThreadIds || [];
-    const count = receivers.length;
-    const labels = {
-      spawnAgent: ["正在启动子任务", "已启动子任务"],
-      sendInput: ["正在向子任务发送消息", "已向子任务发送消息"],
-      resumeAgent: ["正在恢复子任务", "已恢复子任务"],
-      wait: ["正在等待子任务", "已等待子任务"],
-      closeAgent: ["正在关闭子任务", "已关闭子任务"],
-    };
-    const [activeLabel, completedLabel] = labels[item.tool] || ["正在更新子任务", "已更新子任务"];
-    return {
-      label: active ? activeLabel : failed ? "子任务失败" : completedLabel,
-      detail: item.prompt || (count ? `${count} 个子任务` : ""),
-      category: "side-task",
-      active,
-      tone: failed ? "error" : active ? "active" : "success",
-    };
+  if (type === "collabAgentToolCall") {
+    const labels = Object.hasOwn(taskLabels, item.tool) ? taskLabels[item.tool] : ["正在更新子任务", "已更新子任务"];
+    const count = item.receiverThreadIds?.length;
+    return info(active ? labels[0] : failed ? "子任务失败" : labels[1], item.prompt || (count ? count + " 个子任务" : ""), "side-task");
   }
-  if (item.type === "subAgentActivity") return {
-    label: item.kind === "interrupted" ? "子任务已中断" : item.kind === "interacted" ? "子任务正在运行" : "子任务已启动",
-    detail: item.agentPath || item.agentThreadId || "",
-    category: "side-task",
-    active: item.kind !== "interrupted" && active,
-    tone: item.kind === "interrupted" ? "error" : active ? "active" : "success",
-  };
-  if (item.type === "webSearch") return {
-    label: active ? "正在搜索网页" : failed ? "搜索失败" : "已搜索网页",
-    detail: item.query || "",
-    active,
-    tone: failed ? "error" : active ? "active" : "success",
-  };
-  if (item.type === "reasoning") return { label: active ? "思考中" : "已思考", detail: "", active, tone: failed ? "error" : active ? "active" : "success" };
-  return { label: active ? "正在处理" : failed ? "工具调用失败" : "已完成", detail: item.tool || item.type || "", active, tone: failed ? "error" : active ? "active" : "success" };
+  if (type === "subAgentActivity") {
+    const stopped = item.kind === "interrupted";
+    return {label:stopped ? "子任务已中断" : item.kind === "interacted" ? "子任务正在运行" : "子任务已启动",
+      detail:item.agentPath || item.agentThreadId || "", category:"side-task",
+      active:!stopped && active, tone:stopped ? "error" : active ? "active" : "success"};
+  }
+  if (type === "webSearch") return info(active ? "正在搜索网页" : failed ? "搜索失败" : "已搜索网页", item.query || "");
+  if (type === "reasoning") return info(active ? "思考中" : "已思考", "");
+  return info(active ? "正在处理" : failed ? "工具调用失败" : "已完成", item.tool || type || "");
+}
+
+// The most recent running operation wins. Otherwise keep the first item
+// in each category and build both the label and icon choice in one pass.
+export function activityGroupSummary(items) {
+  let edits = 0, commands = 0, declined = 0;
+  const first = new Map(), parts = [];
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i], data = summarizeActivity(item);
+    if (data.active) return {item, active:true, label:data.label};
+    if (data.category === "command") {
+      if (item.status === "declined") declined++;
+      else commands++;
+    }
+    if (data.tone === "error") first.set("error", item);
+    else {
+      if (item.type === "fileChange") edits += Math.max(1, item.changes?.length || 0);
+      first.set(["read","search","list"].includes(data.category) ? "explore" : data.category || item.type, item);
+    }
+  }
+  if (edits) parts.push("已编辑 " + edits + " 个文件");
+  if (first.has("explore")) parts.push("已查看文件");
+  if (commands) parts.push("已运行 " + commands + " 条命令");
+  if (declined) parts.push("已拒绝 " + declined + " 条命令");
+  if (first.has("webSearch")) parts.push("已搜索网页");
+  if (first.has("image")) parts.push("已查看图片");
+  const item = first.get("fileChange") || first.get("explore") || first.get("command") ||
+    first.get("webSearch") || first.get("image") || first.get("error") || items[0];
+  return {item, active:false, label:parts.join("、") || (first.has("error") ? "操作失败" : "处理过程")};
 }
 
 export function permissionRows(permissions = {}) {

@@ -1,21 +1,28 @@
 import { features } from "../connection/features.js";
 import { agentStorage } from "../connection/access.js";
 import { icon as uiIcon } from "../ui/icons.js";
-import { summarizeActivity } from "./surfaces.js";
+import { activityGroupSummary, summarizeActivity } from "./surfaces.js";
 import { renderAssistantMarkdown, renderItemImages } from "./rendering.js";
 import { revealScene } from "../ui/motion.js";
 import { escapeHtml, icons, state } from "../ui/context.js";
 import { shortPath } from "../threads/list.js";
 import { ensureTurnTimeline, imageCwd, syncWorkedForDivider, upsertItem } from "./timeline.js";
 
-function activityGroupExpansionKey(activity) {
-  const threadId = state.active?.id, turnId = activity.closest('[data-turn-id]')?.dataset.turnId, anchor = activity.dataset.activityGroupAnchor;
-  return threadId && turnId && anchor ? `easy-baton-activity-group:${threadId}:${turnId}:${anchor}`: null
+function expansionKey(node) {
+  const group = node.hasAttribute('data-agent-activity-group');
+  const id = group ? node.dataset.activityGroupAnchor : node.dataset.itemId;
+  const thread = state.active?.id, turn = node.closest('[data-turn-id]')?.dataset.turnId;
+  return thread && turn && id ? ['easy-baton-activity-' + (group ? 'group' : 'item'), thread, turn, id].join(':') : null;
 }
 
-function savedActivityGroupExpansion(activity) {
-  const key = activityGroupExpansionKey(activity), saved = key && agentStorage.getItem(key);
-  return saved === 'open' ? true : saved === 'closed' ? false : null
+function savedExpansion(node) {
+  const key = expansionKey(node), saved = key && agentStorage.getItem(key);
+  return saved === 'open' ? true : saved === 'closed' ? false : null;
+}
+
+function saveExpansion(node, open) {
+  const key = expansionKey(node);
+  if (key) agentStorage.setItem(key, open ? 'open' : 'closed');
 }
 
 function setActivityGroupOpen(activity, open, persist = false) {
@@ -23,10 +30,7 @@ function setActivityGroupOpen(activity, open, persist = false) {
   button.classList.toggle('open', open);
   items.classList.toggle('open', open);
   if (persist && open) revealScene(items);
-  if (persist && !activity.classList.contains('single')) {
-    const key = activityGroupExpansionKey(activity);
-    if (key) agentStorage.setItem(key, open ? 'open' : 'closed')
-  }
+  if (persist && !activity.classList.contains('single')) saveExpansion(activity, open);
 }
 
 function createActivityGroup(stream, itemId, standalone = false) {
@@ -41,15 +45,22 @@ function createActivityGroup(stream, itemId, standalone = false) {
   return activity;
 }
 
+const rows = new WeakMap();
+
+export function activityRow(turnId, id) {
+  const row = rows.get(state.activityItems.get(turnId)?.get(String(id)));
+  return row && state.turns.get(turnId)?.contains(row) ? row : null;
+}
+
 function ensureActivity(turnId, root, itemId, standalone = false) {
-  const turn = ensureTurnTimeline(turnId, root), stream = turn.querySelector('.turn-event-stream'), existing = itemId ? turn.querySelector(`[data-item-id="${CSS.escape(String(itemId))}"]`)?.closest('[data-agent-activity-group]') : null;
+  const turn = ensureTurnTimeline(turnId, root), stream = turn.querySelector('.turn-event-stream');
+  const existing = itemId && activityRow(turnId, itemId)?.closest('[data-agent-activity-group]');
   if (existing) return existing;
   let activity = standalone ? null : state.activities.get(turnId);
   if (!activity?.isConnected || activity.parentElement !== stream || stream.lastElementChild !== activity || activity.dataset.standalone === 'true') {
     activity = createActivityGroup(stream, itemId, standalone);
     state.activities.set(turnId, activity)
   }
-  if (!state.activityItems.has(turnId)) state.activityItems.set(turnId, new Map);
   return activity
 }
 
@@ -67,19 +78,11 @@ function activityOutput(item) {
   return joinActivityText(item.content) || (item.result ? JSON.stringify(item.result, null, 2) : '')
 }
 
-function commandText(item) {
-  return item.command || (item.commandActions || []).map(action => action?.command).filter(Boolean).join('\n') || ''
-}
-
-function commandExitCode(item) {
-  return item.exitCode ?? item.output?.exitCode
-}
-
 function commandFooter(item, data) {
   if (data.active) return{label: '', icon: ''};
   if (item.status === 'declined') return {label:'已拒绝，未执行', icon:''};
   if (item.executionStatus === 'interrupted' || item.status === 'interrupted' || item.status === 'cancelled') return{label: '已停止', icon: ''};
-  const exitCode = commandExitCode(item);
+  const exitCode = item.exitCode ?? item.output?.exitCode;
   if (data.tone === 'error') return{label: exitCode == null ? '失败' : `退出码 ${exitCode}`, icon: ''};
   return{label: '成功', icon: icons.check}
 }
@@ -91,7 +94,7 @@ function renderCommandShell(out, item, data) {
     out.innerHTML = '<div class="command-shell"><div class="command-shell-body"><div class="command-shell-command"><span aria-hidden="true">$</span><code></code></div><div class="command-shell-output"><pre></pre></div></div><div class="command-shell-footer"></div></div>'
   }
   const output = activityOutput(item), pre = out.querySelector('.command-shell-output pre'), footer = commandFooter(item, data);
-  out.querySelector('.command-shell-command code').textContent = commandText(item);
+  out.querySelector('.command-shell-command code').textContent = data.detail;
   pre.textContent = output || (data.active ? '' : '无输出');
   pre.classList.toggle('empty', !output);
   out.querySelector('.command-shell-footer').innerHTML = `${footer.icon}<span>${footer.label}</span>`
@@ -128,24 +131,11 @@ function renderActivityOutput(out, item, data) {
   out.textContent = isExplorationActivity(item, data) ? '' : activityOutput(item) || ''
 }
 
-function activityItemExpansionKey(row) {
-  const threadId = state.active?.id, turnId = row.closest('[data-turn-id]')?.dataset.turnId, itemId = row.dataset.itemId;
-  return threadId && turnId && itemId ? `easy-baton-activity-item:${threadId}:${turnId}:${itemId}`: null
-}
-
-function savedActivityItemExpansion(row) {
-  const key = activityItemExpansionKey(row), saved = key && agentStorage.getItem(key);
-  return saved === 'open' ? true : saved === 'closed' ? false : null
-}
-
 function setActivityExpanded(row, expanded, persist = false) {
   row.classList.toggle('expanded', expanded);
   row.setAttribute('aria-expanded', String(expanded));
   if (persist && expanded) revealScene(row.nextElementSibling);
-  if (persist) {
-    const key = activityItemExpansionKey(row);
-    if (key) agentStorage.setItem(key, expanded ? 'open' : 'closed')
-  }
+  if (persist) saveExpansion(row, expanded);
 }
 
 function activityIconName(item, data = summarizeActivity(item)) {
@@ -164,47 +154,10 @@ function activityItemId(item) {
   return String(item.id || item.callId || item.requestId || `${item.type}-${Date.now()}`)
 }
 
-function completedActivitySummary(items) {
-  let edits = 0, commands = 0, declined = 0;
-  const parts = [], categories = new Set();
-  for (const item of items) {
-    const {category, tone} = summarizeActivity(item);
-    if (category === 'command' && item.status === 'declined') {
-      declined++;
-      continue;
-    }
-    if (category === 'command') commands++;
-    if (tone === 'error') continue;
-    if (item.type === 'fileChange') edits += Math.max(1, item.changes?.length || 0);
-    categories.add(category || item.type);
-  }
-  if (edits) parts.push(`已编辑 ${edits} 个文件`);
-  if (['read', 'search', 'list'].some(category => categories.has(category))) parts.push('已查看文件');
-  if (commands) parts.push(`已运行 ${commands} 条命令`);
-  if (declined) parts.push(`已拒绝 ${declined} 条命令`);
-  if (categories.has('webSearch')) parts.push('已搜索网页');
-  if (categories.has('image')) parts.push('已查看图片');
-  if (parts.length) return parts.join('、');
-  return items.some(item => summarizeActivity(item).tone === 'error') ? '操作失败' : '处理过程';
-}
-
-function completedActivityPrimaryItem(items) {
-  const summaries = items.map(item => ({item, data: summarizeActivity(item)})), find = predicate => summaries.find(predicate)?.item;
-  return find(({item, data}) => item.type === 'fileChange' && data.tone !== 'error') || find(({data}) => ['read', 'search', 'list'].includes(data.category) && data.tone !== 'error') || find(({data}) => data.category === 'command' && data.tone !== 'error') || find(({item, data}) => item.type === 'webSearch' && data.tone !== 'error') || find(({data}) => data.category === 'image' && data.tone !== 'error') || items.find(item => summarizeActivity(item).tone === 'error') || items[0]
-}
-
-function setActivitySummaryIcon(activity, item) {
-  const holder = activity.querySelector('.activity-summary-icon'), icon = item && activityIconName(item);
-  if (holder) {
-    holder.hidden = !icon;
-    holder.innerHTML = icon ? uiIcon(icon) : ''
-  }
-}
-
 function commandRowSummary(item, data, expanded) {
   if (data.active) return data.label;
-  if (item.status === 'declined') return expanded ? '已拒绝命令' : '已拒绝，未执行 ' + commandText(item);
-  const interrupted = item.executionStatus === 'interrupted' || item.status === 'interrupted' || item.status === 'cancelled', command = commandText(item);
+  if (item.status === 'declined') return expanded ? '已拒绝命令' : '已拒绝，未执行 ' + data.detail;
+  const interrupted = item.executionStatus === 'interrupted' || item.status === 'interrupted' || item.status === 'cancelled', command = data.detail;
   if (expanded || !command) return interrupted ? '已停止命令' : '已运行命令';
   return `${interrupted ? '已停止' : '已运行'} ${command}`
 }
@@ -215,32 +168,31 @@ function updateCommandRowSummary(row, item, data, expanded = row.classList.conta
 }
 
 function updateActivitySummary(activity) {
-  const turn = activity.closest('[data-turn-id]'), turnId = turn?.dataset.turnId, allItems = state.activityItems.get(turnId), rows = [...activity.querySelectorAll('.activity-item')], items = rows.map(row => allItems?.get(row.dataset.itemId)).filter(Boolean), summary = activity.querySelector('.activity-summary-copy');
-  if (!turn || !summary) return;
-  activity.classList.toggle('single', items.length === 1);
-  const activeItem = items.findLast?.(item => summarizeActivity(item).active) || [...items].reverse().find(item => summarizeActivity(item).active), savedOpen = savedActivityGroupExpansion(activity);
-  if (activeItem) {
-    const data = summarizeActivity(activeItem);
-    setActivitySummaryIcon(activity, activeItem);
-    summary.textContent = data.label;
-    summary.classList.add('loading-shimmer');
-    activity.classList.add('active');
-    setActivityGroupOpen(activity, items.length === 1 || (savedOpen ?? true))
-  } else {
-    setActivitySummaryIcon(activity, completedActivityPrimaryItem(items));
-    summary.textContent = completedActivitySummary(items);
-    summary.classList.remove('loading-shimmer');
-    activity.classList.remove('active');
-    setActivityGroupOpen(activity, items.length === 1 || (savedOpen ?? false))
+  const turnId = activity.closest('[data-turn-id]')?.dataset.turnId;
+  const summary = activity.querySelector('.activity-summary-copy');
+  if (!turnId || !summary) return;
+  const all = state.activityItems.get(turnId);
+  const items = Array.from(activity.querySelectorAll('.activity-item'), row => all?.get(row.dataset.itemId)).filter(Boolean);
+  const {item, active, label} = activityGroupSummary(items);
+  const holder = activity.querySelector('.activity-summary-icon'), icon = item && activityIconName(item);
+  if (holder) {
+    holder.hidden = !icon;
+    holder.innerHTML = icon ? uiIcon(icon) : '';
   }
-  syncWorkedForDivider(turnId)
+  activity.classList.toggle('single', items.length === 1);
+  activity.classList.toggle('active', active);
+  summary.classList.toggle('loading-shimmer', active);
+  summary.textContent = label;
+  setActivityGroupOpen(activity, items.length === 1 || (savedExpansion(activity) ?? active));
+  syncWorkedForDivider(turnId);
 }
 
 function addActivity(item, activity, id = activityItemId(item)) {
-  const data = summarizeActivity(item), turn = activity.closest('[data-turn-id]'), turnId = turn.dataset.turnId, items = state.activityItems.get(turnId) || new Map, box = activity.querySelector('.activity-items');
+  const data = summarizeActivity(item), turnId = activity.closest('[data-turn-id]').dataset.turnId;
+  const items = state.activityItems.get(turnId) || new Map(), box = activity.querySelector('.activity-items');
+  let row = activityRow(turnId, id);
   items.set(id, item);
   state.activityItems.set(turnId, items);
-  let row = box.querySelector(`[data-item-id="${CSS.escape(id)}"]`);
   if (!row) {
     row = document.createElement('div');
     row.className = 'activity-item entering';
@@ -250,7 +202,8 @@ function addActivity(item, activity, id = activityItemId(item)) {
     out.className = 'activity-output';
     box.append(out)
   }
-  const imageView = item.type === 'imageView', reasoning = item.type === 'reasoning', command = item.type === 'commandExecution' && data.category === 'command', fileChange = item.type === 'fileChange', wasActive = row.dataset.activityWasActive === 'true', savedExpanded = savedActivityItemExpansion(row), existingExpanded = row.dataset.expansionInitialized ? row.classList.contains('expanded') : imageView, expanded = reasoning ? (data.active ? true : wasActive ? false : (savedExpanded ?? existingExpanded)) : (savedExpanded ?? existingExpanded);
+  rows.set(item, row);
+  const imageView = item.type === 'imageView', reasoning = item.type === 'reasoning', command = item.type === 'commandExecution' && data.category === 'command', fileChange = item.type === 'fileChange', wasActive = row.dataset.activityWasActive === 'true', savedExpanded = savedExpansion(row), existingExpanded = row.dataset.expansionInitialized ? row.classList.contains('expanded') : imageView, expanded = reasoning ? (data.active ? true : wasActive ? false : (savedExpanded ?? existingExpanded)) : (savedExpanded ?? existingExpanded);
   row.dataset.expansionInitialized = 'true';
   row.dataset.activityWasActive = String(data.active);
   row.className = `activity-item ${command ? 'command-activity ' : ''}${reasoning ? 'reasoning-activity ' : ''}${imageView ? 'image-activity ' : ''}${fileChange ? 'file-change-activity ' : ''}${data.active ? 'active' : 'settled'} ${data.tone}`;
