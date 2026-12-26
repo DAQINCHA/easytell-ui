@@ -10,10 +10,10 @@ import { networkListeners } from "./lib/server-security.js";
 
 const enabled = selectEngines(process.env.BATON_AGENT || "both");
 const port = Number(process.env.BATON_PORT || process.env.PORT ||
-  process.env["BATON_" + enabled[0].id.toUpperCase() + "_PORT"] || 8911);
+  process.env["BATON_" + enabled[0].id.toUpperCase() + "_PORT"] || 8899);
 const oldPort = enabled.length === 1 ? process.env["BATON_" + enabled[0].id.toUpperCase() + "_TEAM_PORT"]
   : process.env.BATON_CODEX_TEAM_PORT;
-const teamPort = Number(process.env.BATON_TEAM_PORT || oldPort || (enabled.length === 1 ? port + 1 : 8912));
+const teamPort = Number(process.env.BATON_TEAM_PORT || oldPort || (enabled.length === 1 ? port + 1 : 8900));
 const root = resolve(process.env.BATON_DATA_DIR || resolve(import.meta.dirname, "data"));
 const listeners = networkListeners(process.env.BATON_LISTEN, process.env.BATON_HOST || "127.0.0.1");
 if (port === teamPort || [port, teamPort].some(n => !Number.isInteger(n) || n < 1 || n > 65535)) {

@@ -2,7 +2,7 @@
 
 ## 已有常驻服务
 
-先核对实际配置，避免在同一个数据目录再启动一份服务。当前这台服务器使用管理员端口 **8899**、团队端口 **8900**。源码默认的 8911、8912 只在没有指定端口时使用。
+管理员入口默认使用端口 **8899**，团队入口默认使用端口 **8900**。先核对运行状态，避免在同一个数据目录再启动一份服务。
 
 ```sh
 systemctl --user show easy-baton.service -p ActiveState -p UnitFileState -p WorkingDirectory -p FragmentPath
@@ -19,17 +19,17 @@ curl --noproxy '*' -fsS 'http://127.0.0.1:8899/api/health?agent=pi'
 ## 在新机器上安装
 
 1. 准备 Node.js 24 或更高版本，用将要运行服务的普通账号登录需要的 CLI。确认该账号能找到 `node` 和所选的 `codex`、`pi`。项目无须安装 npm 包。进入包含 `server.js` 的目录，运行 `npm run check`。
-2. 仅在本机使用时，运行 `npm start` 并访问 `http://127.0.0.1:8911/`。这个回环管理员入口免密，不会出现设置密码页面。服务器上的其他本地用户也可能访问它。
+2. 仅在本机使用时，运行 `npm start` 并访问 `http://127.0.0.1:8899/`。这个回环管理员入口免密，不会出现设置密码页面。服务器上的其他本地用户也可能访问它。
 3. 准备开放网络时，先在受控环境设置管理员密码。下例适用于支持 `127.0.0.2` 的 Linux 主机，需在服务器本机操作，确保没有其它实例使用这份数据，且端口空闲。
 
 ```sh
-env -u BATON_LISTEN BATON_HOST=127.0.0.2 BATON_SETUP_HOST=127.0.0.2 BATON_PORT=8911 BATON_TEAM_PORT=8912 node server.js
+env -u BATON_LISTEN BATON_HOST=127.0.0.2 BATON_SETUP_HOST=127.0.0.2 node server.js
 ```
 
-在该主机打开 `http://127.0.0.2:8911/`，设置 12 至 256 个字符的密码。已有密码时会显示登录页。完成后按 Ctrl+C 停止初始化实例。无本机浏览器时，可由管理员通过受保护的进程环境预设 `BATON_PASSWORD`。预设密码不会自动生成登录文件，不要把密码放入启动命令、服务文件或仓库。
+在该主机打开 `http://127.0.0.2:8899/`，设置 12 至 256 个字符的密码。已有密码时会显示登录页。完成后按 Ctrl+C 停止初始化实例。无本机浏览器时，可由管理员通过受保护的进程环境预设 `BATON_PASSWORD`。预设密码不会自动生成登录文件，不要把密码放入启动命令、服务文件或仓库。
 
-4. 需要局域网或 Tailscale 时，将 `BATON_LISTEN` 设为服务器实际拥有的地址及允许来源的前缀长度。两个地址用逗号分隔，确认后再开放。管理员和团队各用一个端口，两个 Agent 共用。普通 HTTP 本身不加密传输，请限制访问网络。
-5. 使用 systemd 用户服务时，给 `WorkingDirectory` 配置项目目录，`ExecStart` 使用完整的 Node 路径及 `server.js`，`PATH` 包含所选 CLI。按需设置 `BATON_AGENT`、`BATON_PORT`、`BATON_TEAM_PORT`、`BATON_LISTEN`、`BATON_DATA_DIR` 和工作区范围。服务可配置失败重试，随 `default.target` 启动。确认管理员凭据就绪、没有重复实例后，再由有权限的管理员启用该用户服务和用户常驻功能。用本页开头的命令核对，按实际端口替换。
+4. 需要局域网或 Tailscale 时，将 `BATON_LISTEN` 设为服务器实际拥有的地址及允许来源的前缀长度。多个地址用逗号分隔，确认后再开放。同一入口下的所有 Agent 共用一个端口。普通 HTTP 本身不加密传输，请限制访问网络。
+5. 使用 systemd 用户服务时，给 `WorkingDirectory` 配置项目目录，`ExecStart` 使用完整的 Node 路径及 `server.js`，`PATH` 包含所选 CLI。按需设置 `BATON_AGENT`、`BATON_LISTEN`、`BATON_DATA_DIR` 和工作区范围。服务可配置失败重试，随 `default.target` 启动。确认管理员凭据就绪、没有重复实例后，再由有权限的管理员启用该用户服务和用户常驻功能。用本页开头的命令核对运行状态。
 
 ## 权限核对
 
