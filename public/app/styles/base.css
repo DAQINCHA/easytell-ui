@@ -951,15 +951,15 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
   display:grid; align-content:start; gap:9px; padding:3px 11px 7px;
   font-size:12px; color:var(--app-text-secondary); font-variant-numeric:tabular-nums;
 }
-/* 菜单从底部向上展开。查询前后都留出两组额度和一行记录时间的位置。 */
+/* 额度区在查询前后保持同高，避免上方的菜单项移位。 */
 #sidebarUsageDetails[data-account] {
-  height:98px; align-content:safe center; overflow-y:auto; gap:6px; line-height:16px;
+  height:60px; padding-block:0; align-content:safe center; overflow-y:auto; gap:3px; line-height:16px;
 }
 #sidebarUsageDetails small { font-size:11px }
 #sidebarUsageDetails[data-account] small { line-height:14px }
 #sidebarUsageDetails > small { order:1 }
 #sidebarUsageDetails .usage-detail {
-  display:grid; grid-template-columns:4em minmax(0,1fr) 4em; gap:1px 6px;
+  display:grid; grid-template-columns:4em minmax(0,1fr) 4em; gap:3px 6px;
   padding:0; border:0; color:var(--app-text);
 }
 #sidebarUsageDetails strong { text-align:right; font-weight:550 }
@@ -968,6 +968,14 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
   appearance:none; width:100%; height:5px; overflow:hidden; border:none;
   border-radius:5px; background:var(--app-border-default);
 }
+/* 双项时把重置时间排到名称和百分比之间，进度条单独占一行。 */
+#sidebarUsageDetails:has(.usage-detail + .usage-detail) { padding-inline:9px }
+#sidebarUsageDetails:has(.usage-detail + .usage-detail) .usage-detail {
+  grid-template-columns:auto minmax(0,1fr) auto; gap:1px 3px;
+}
+#sidebarUsageDetails:has(.usage-detail + .usage-detail) strong { grid-area:1/3 }
+#sidebarUsageDetails:has(.usage-detail + .usage-detail) .usage-detail small { grid-area:1/2; text-align:center }
+#sidebarUsageDetails:has(.usage-detail + .usage-detail) progress { grid-area:2/1/3/-1; height:3px }
 #sidebarUsageDetails progress::-webkit-progress-bar { background:transparent }
 #sidebarUsageDetails progress::-webkit-progress-value { background:var(--app-text-secondary); border-radius:5px }
 #sidebarUsageDetails progress::-moz-progress-bar { background:var(--app-text-secondary); border-radius:5px }
