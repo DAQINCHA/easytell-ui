@@ -1,11 +1,10 @@
-import { renderAgentUsage, usageSlot } from "./agent.js";
+import { checkCliUpdate, renderAgentUsage, usageSlot } from "./agent.js";
 import { agentFetch, apiPath } from "./access.js";
 import { codexIcon, codexIconSvg } from "../codex-icons.js";
 import { accountPlanLabel, themeButtonState, themes } from "../i18n.js";
 import { createLatestRequestGate } from "../ui-core.js";
 import { rpc } from "./bridge.js";
-import { $, state, toast } from "./context.js";
-import { copyText } from "./user-message.js";
+import { $, state } from "./context.js";
 import { syncPermissionControl } from "./models.js";
 
 const accountRequestGate = createLatestRequestGate();
@@ -265,25 +264,11 @@ export function initToolsMenu() {
     menu.scrollTop = 0;
     button.setAttribute('aria-expanded', 'true');
     $('#sidebarUsageDetails').replaceChildren();
+    void checkCliUpdate();
     loadAccountUsage();
     loadArchiveCount();
   };
   dismissMenuOutside(button, menu, closeToolsMenu);
-  $('#copyCliVersion').onclick = $('#cliVersionBadge').onclick = async event => {
-    const version = $('#cliVersion').textContent;
-    if (!version) return;
-    const fromMenu = menu.contains(event.currentTarget);
-    if (fromMenu) {
-      closeToolsMenu();
-      button.focus({preventScroll:true});
-    }
-    try {
-      await copyText(version, fromMenu ? button : event.currentTarget);
-      toast('版本号已复制');
-    } catch {
-      toast('复制失败，版本号为 ' + version);
-    }
-  };
   // 先把焦点交回工具按钮，弹窗关闭后就能回到可见的入口。
   menu.addEventListener('click', event => {
     if (event.target.closest('[aria-haspopup="dialog"]')) {

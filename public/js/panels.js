@@ -8,7 +8,7 @@ import { renderChanges } from "./review.js";
 import { closeToolsMenu, toggleAccountMenu } from "./settings.js";
 import { setTeamWorkspaceMenuOpen } from "./team-groups.js";
 import { disposeSideChat, openSideChat } from "./side-chat.js";
-import { shortPath } from "./threads.js";
+import { markThreadSeen, shortPath } from "./threads.js";
 import { renderSideTasks } from "./timeline.js";
 
 let sidePanelReturnFocus = null;
@@ -114,7 +114,9 @@ for (const handle of panelResizers) bindPanelResizer(handle);
 function setOverlayBackgroundInert(inert) {
   $('.topbar').inert = inert;
   $('#sidebar').inert = inert || $('#toggleSidebar').getAttribute('aria-expanded') !== 'true';
-  $('.conversation-shell').inert = inert || document.body.classList.contains('mobile-sidebar-open');
+  const shell = $('.conversation-shell'), wasInert = shell.inert;
+  shell.inert = inert || document.body.classList.contains('mobile-sidebar-open');
+  if (wasInert && !shell.inert) queueMicrotask(markThreadSeen);
 }
 
 function focusPanel(panel, closeButton) {

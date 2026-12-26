@@ -19,6 +19,7 @@ import {
   refreshSidebarActivity,
   renderThreads,
   shortPath,
+  threadContentReady,
   updateThreadName,
   updateSidebarThreadActivity
 } from "./threads.js";
@@ -161,6 +162,7 @@ function onNotification(method, p) {
     if (p.turn?.id) syncTurnError(p.turn);
     restoreQuestions(p.turn, state.active?.id, true);
     if (p.turn?.id) syncWorkedForDivider(p.turn.id, turnDurationMs(p.turn));
+    if (p.turn?.status === 'completed') threadContentReady();
     scheduleActiveThreadSync(0);
     refreshThreadsSoon()
   }

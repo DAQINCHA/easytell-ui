@@ -6,6 +6,7 @@ const $ = (s) => document.querySelector(s);
 const initialState = () => ({
   library: {pins: [], branches: [], templates: []},
   queues: new Map(),
+  unread: new Map(),
   imageViewerReturnFocus: null,
   historyScrollTop: 0,
   readingHistory: false,

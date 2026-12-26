@@ -891,8 +891,6 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
   white-space:nowrap; font-size:10px; font-variant-numeric:tabular-nums; line-height:16px;
   background:var(--app-hover); color:var(--app-text-secondary);
 }
-#cliVersionBadge:is(:hover,:focus-visible) { color:var(--app-text); background:var(--app-border-default) }
-#cliVersionBadge:focus-visible { outline:2px solid var(--app-link); outline-offset:2px }
 .sidebar-toolbar-button{width:32px;height:32px;min-width:32px;display:grid;place-items:center;border-radius:10px;color:var(--app-text-secondary)}
 .sidebar-toolbar-button{margin-left:auto}
 .sidebar-toolbar-button:hover{background:var(--app-hover);color:var(--app-text)}
@@ -984,6 +982,10 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
 .thread-status:empty{display:none}
 .sidebar-project-group[data-project="__pinned__"] .thread-status{top:7px}
 .thread-status svg{stroke-width:2}
+.unread-dot {
+  width:7px; height:7px; border-radius:50%; background:var(--app-success);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--app-success) 18%,transparent);
+}
 :is(.thread-status,.group-status) .thread-working-spinner{width:12px;height:12px}
 .group-status,.group-status .icon-slot,.group-status svg{width:16px;min-width:16px;height:16px}
 .session-options{display:grid;place-items:center;flex:0 0 26px;height:26px;border-radius:7px;color:var(--app-text-secondary);opacity:0}
@@ -1043,6 +1045,10 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
 .tools-menu :is(.tool-row,[role=menuitemradio]) .icon-slot { color:var(--app-text-secondary) }
 .tools-menu .tool-version { justify-content:space-between; color:var(--app-text-secondary); font-size:12px }
 #cliVersion { min-width:0; text-align:right; overflow-wrap:anywhere; font-variant-numeric:tabular-nums }
+#cliVersionInfo[data-update] #cliVersion::before {
+  content:""; display:inline-block; width:7px; height:7px; margin-right:6px;
+  vertical-align:1px; border-radius:50%; background:var(--app-approval);
+}
 .tool-value { margin-left:auto; color:var(--app-text-secondary); font-size:12px; font-variant-numeric:tabular-nums }
 .tool-value + .icon-slot { margin-left:-6px }
 .tool-value + .icon-slot svg { width:13px; height:13px }

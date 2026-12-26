@@ -24,6 +24,7 @@ import {
   renderThreads,
   selectSidebarThread,
   showEmpty,
+  threadContentReady,
   withSidebarProject
 } from "./threads.js";
 import { renderOpeningMessages, renderSideTasks, renderTurn } from "./timeline.js";
@@ -475,6 +476,7 @@ async function openThread(id, fallbackSummary = null, {scrollToEnd = true, sideb
     renderHeader();
     if (!fromSidebar) renderThreads();
     paintReadHistory(thread, root);
+    threadContentReady();
     for (const request of pendingApprovals.values()) onServerRequest(request);
     addHistoryControl(id, result.nextCursor);
     if (!preview) revealScene(root);

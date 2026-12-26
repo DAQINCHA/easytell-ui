@@ -143,6 +143,7 @@ function clearConversationRuntime({keepPanel = false} = {}) {
   clearHistoryControls();
   state.historyScrollTop = 0;
   state.readingHistory = false;
+  state.shownCompletion = null;
   state.items.clear();
   state.turns.clear();
   state.activities.clear();
@@ -493,7 +494,8 @@ function activityKind(threadId, status, waiting) {
   const pending = waiting.get(threadId), flags = status?.activeFlags;
   return pending === 'waitingOnApproval' || flags?.includes('waitingOnApproval') ? 'waitingOnApproval'
     : pending === 'waitingOnUserInput' || flags?.includes('waitingOnUserInput') || hasPendingQuestions(threadId) ? 'waitingOnUserInput'
-    : status?.type === 'active' ? 'working' : '';
+    : status?.type === 'active' ? 'working'
+    : state.unread.has(threadId) && !markingSeen.has(state.unread.get(threadId)) ? 'unread' : '';
 }
 
 function showActivity(row, slot, kind) {
@@ -501,8 +503,9 @@ function showActivity(row, slot, kind) {
   slot.dataset.state = kind;
   const waiting = waitingStates[kind];
   slot.innerHTML = waiting ? codexIcon(waiting.icon)
+    : kind === 'unread' ? '<span class="unread-dot"></span>'
     : kind === 'working' ? '<span class="turn-working-spinner thread-working-spinner"></span>' : '';
-  slot.title = waiting?.label || (kind ? '正在处理' : '');
+  slot.title = waiting?.label || (kind === 'unread' ? '已完成，未查看' : kind ? '正在处理' : '');
   if (kind) row.setAttribute('aria-description', slot.title);
   else row.removeAttribute('aria-description');
 }
@@ -523,8 +526,35 @@ function syncGroupActivity({heading, activity}) {
     heading.lastElementChild.before(slot);
   }
   showActivity(heading, slot, kinds.has('waitingOnApproval') ? 'waitingOnApproval'
-    : kinds.has('waitingOnUserInput') ? 'waitingOnUserInput' : 'working');
+    : kinds.has('waitingOnUserInput') ? 'waitingOnUserInput' : kinds.has('working') ? 'working' : 'unread');
 }
+
+// 重连时未读列表可能先于正文到达，旧内容和打开时的预览都不能替新回复确认已读。
+const markingSeen = new Set();
+export function threadContentReady() {
+  state.shownCompletion = state.unread.get(state.active?.id);
+  void markThreadSeen();
+}
+
+export async function markThreadSeen() {
+  const origin = state, threadId = state.active?.id, unreadId = state.unread.get(threadId);
+  if (!unreadId || unreadId !== state.shownCompletion || markingSeen.has(unreadId) ||
+      document.hidden || !document.hasFocus() || $('.conversation-shell').inert ||
+      !state.connected || state.recovering || $('#conversation').getAttribute('aria-busy') === 'true') return;
+  markingSeen.add(unreadId);
+  refreshSidebarActivity(threadId);
+  try {
+    await rpc('host/thread/seen', {threadId, unreadId});
+    if (origin.unread.get(threadId) === unreadId) origin.unread.delete(threadId);
+  } catch {
+    // 断线时保留绿点，下一次成功同步后再确认。
+  } finally {
+    markingSeen.delete(unreadId);
+    if (origin === state) refreshSidebarActivity(threadId);
+  }
+}
+window.addEventListener('focus', markThreadSeen);
+document.addEventListener('visibilitychange', markThreadSeen);
 
 function syncSidebarActivity(threadId, status) {
   const group = sidebarGroupByThread.get(threadId);

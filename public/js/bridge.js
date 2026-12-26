@@ -1,4 +1,5 @@
 import { agentFetch, apiPath, config } from './access.js';
+import { renderCliVersion } from './agent.js';
 import { updateAgentActivity, setActivityOnline } from './agent-activity.js';
 import { receiveActivityNotices } from './notifications.js';
 import { updateTeamWorkspaces } from './team-groups.js';
@@ -18,7 +19,7 @@ import {
   syncComposerSubmitState,
   syncTurnWorkingIndicator
 } from "./sync.js";
-import { renderThreads, restoreLastThread } from "./threads.js";
+import { refreshSidebarActivity, renderThreads, restoreLastThread } from "./threads.js";
 
 async function postBridge(path, payload, signal) {
   const origin = config;
@@ -167,6 +168,18 @@ function handle(message) {
     $('#teamNotice').hidden = false;
     return;
   }
+  if (message.type === 'host/unreads') {
+    state.unread = new Map(message.entries);
+    if (state.threads.length) renderThreads();
+    return;
+  }
+  if (message.type === 'host/unread') {
+    const {threadId, unreadId} = message;
+    if (unreadId) state.unread.set(threadId, unreadId);
+    else state.unread.delete(threadId);
+    refreshSidebarActivity(threadId);
+    return;
+  }
   if (message.type === 'host/queues') {
     state.queues = new Map(message.queues.map(queueState).filter(row => row.items.length || row.compacting)
       .map(row => [row.threadId, row]));
@@ -189,14 +202,7 @@ function handle(message) {
     return;
   }
   if (message.type === 'bridge/status') {
-    const version = message.cliVersion || '';
-    $('#cliVersion').textContent = version;
-    $('#cliVersionInfo').hidden = !version;
-    $('.sidebar-product').title = version ? `${config.agent.name} CLI ${version}` : '';
-    const badge = $('#cliVersionBadge');
-    badge.hidden = !version || !document.documentElement.classList.contains('mac-shell');
-    badge.textContent = version ? `CLI ${version}` : '';
-    badge.title = `复制 ${config.agent.name} CLI 版本号 ${version}`;
+    renderCliVersion(message);
     if (message.status === 'disconnected') {
       reconcileApprovals([]);
       if (message.error) toast(message.error, 5000);

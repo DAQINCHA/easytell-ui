@@ -64,7 +64,7 @@ __STARTUP__
       <div class="sidebar-product">
         <span id="sidebarBrandMark" aria-hidden="true"></span>
         <strong>EasyTell</strong>
-        <button type="button" id="cliVersionBadge" hidden></button>
+        <span id="cliVersionBadge" hidden></span>
       </div>
       <button class="sidebar-toolbar-button" id="sidebarSearchButton" type="button" title="搜索" aria-label="搜索对话" aria-expanded="false" aria-controls="sidebarSearchPanel"><span class="icon-slot" data-icon="search"></span></button>
       <button class="icon-button" id="toggleSidebar" type="button" title="切换左侧栏" aria-label="切换左侧栏" aria-expanded="false" aria-controls="sidebar"><span class="icon-slot" data-icon="panelLeft"></span></button>
@@ -178,9 +178,10 @@ __STARTUP__
           <div id="sidebarUsageDetails" aria-live="polite"></div>
           <div id="cliVersionInfo" hidden>
             <div class="account-menu-separator"></div>
-            <button type="button" class="tool-row tool-version" id="copyCliVersion" title="复制版本号">
+            <div class="tool-row tool-version">
               <span id="cliName">__AGENT__ CLI</span><span id="cliVersion"></span>
-            </button>
+              <span class="sr-only" id="cliUpdateHint" role="status"></span>
+            </div>
           </div>
         </div>
         <button type="button" id="teamWorkspace" aria-haspopup="menu" aria-expanded="false" aria-controls="teamWorkspaceMenu" title="同一工作区的团队成员可查看和编辑全部对话" hidden>

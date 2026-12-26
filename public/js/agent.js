@@ -1,4 +1,4 @@
-import {config} from "./access.js";
+import {agentFetch, config} from "./access.js";
 import {$, state} from "./context.js";
 
 export function initAgent() {
@@ -15,10 +15,48 @@ export function initAgent() {
   $("#teamWarning").textContent = config.teamWarning || "只向可信成员开放。团队成员共用服务账号和任务模板。";
   $("#uploadTitle").textContent = agent.name + " 上传文件";
   $("#cliName").textContent = agent.name + " CLI";
-  $("#cliVersion").textContent = "";
-  $("#cliVersionInfo").hidden = $("#cliVersionBadge").hidden = true;
-  $(".sidebar-product").title = "";
+  renderCliVersion({});
   $("#agentLabel").textContent = agent.name;
+}
+
+function showCliUpdate(version) {
+  const info = $('#cliVersionInfo');
+  info.toggleAttribute('data-update', !!version);
+  info.title = version ? '可升级到 ' + version : '';
+  $('#cliUpdateHint').textContent = info.title;
+}
+
+export async function checkCliUpdate() {
+  showCliUpdate('');
+  state.waitingForVersion = !$('#cliVersion').textContent;
+  if (state.waitingForVersion || !state.canCheckVersion) return;
+  const request = new AbortController();
+  state.versionRequest?.abort();
+  state.versionRequest = request;
+  let update = '';
+  try {
+    const response = await agentFetch('/api/cli-update', {cache:'no-store', signal:request.signal});
+    if (response.ok) update = (await response.json()).version;
+  } catch { /* 查不到新版时只显示当前版本。 */ }
+  if (state.versionRequest === request) {
+    state.versionRequest = null;
+    showCliUpdate(update);
+  }
+}
+
+export function renderCliVersion({cliVersion:version = '', canCheckVersion}) {
+  state.canCheckVersion = canCheckVersion;
+  if ($('#cliVersion').textContent !== version) {
+    state.versionRequest = null;
+    showCliUpdate('');
+  }
+  $('#cliVersion').textContent = version;
+  $('#cliVersionInfo').hidden = !version;
+  $('.sidebar-product').title = version ? `${config.agent.name} CLI ${version}` : '';
+  const badge = $('#cliVersionBadge');
+  badge.hidden = !version || !document.documentElement.classList.contains('mac-shell');
+  badge.textContent = version ? `CLI ${version}` : '';
+  if (version && state.waitingForVersion && !$('#toolsMenu').hidden) void checkCliUpdate();
 }
 
 // 同时提供账号额度和会话用量时，异步返回的额度不能清掉正在更新的缓存统计。

@@ -7,7 +7,7 @@ import { scheduleDraftSave } from "./drafts.js";
 import { $, hasComposerInput, scrollBottom, state, toast } from "./context.js";
 import { finishConversationRead, historyPage, nearConversationBottom, restoreRecentTurns, subscribeToLoadedThread } from "./history.js";
 import { updateContextUsage } from "./models.js";
-import { currentSidebarProjectKey, renderThreads, renderThreadTitle, restoreSidebarPosition, sidebarProjectKey, titleOf } from "./threads.js";
+import { currentSidebarProjectKey, renderThreads, renderThreadTitle, restoreSidebarPosition, sidebarProjectKey, threadContentReady, titleOf } from "./threads.js";
 import { restoreQuestions } from "./questions.js";
 import { ensureTurnTimeline, renderTurn } from "./timeline.js";
 
@@ -278,6 +278,7 @@ async function runActiveThreadSync(openingTurn) {
       nextDelay = turn.status === 'inProgress' ? ACTIVE_THREAD_SYNC_ACTIVE_MS : ACTIVE_THREAD_SYNC_IDLE_MS;
       if (!page && signature !== activeThreadSyncSignature) syncTurnSnapshot(turn, threadId);
       activeThreadSyncSignature = signature;
+      if (turn.status === 'completed') threadContentReady();
     }
   } catch {
     if (recovering && current() && turnRevision === state.turnRevision) {
