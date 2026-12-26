@@ -1,8 +1,8 @@
 import {config} from "./access.js";
 import {$, state} from "./context.js";
 
-export function initAgent(onSelect) {
-  const {capabilities, agent, entrances} = config;
+export function initAgent() {
+  const {capabilities, agent} = config;
   $('#manageUploads').hidden = config.team || !capabilities.manageUploads;
   for (const node of document.querySelectorAll("[data-capability]")) {
     node.hidden = !capabilities[node.dataset.capability];
@@ -19,22 +19,6 @@ export function initAgent(onSelect) {
   $("#cliVersionInfo").hidden = $("#cliVersionBadge").hidden = true;
   $(".sidebar-product").title = "";
   $("#agentLabel").textContent = agent.name;
-  const select = $("#agentSelect");
-  if (entrances.length < 2) {
-    $("#agentPicker").classList.add("fixed-agent");
-    select.disabled = true;
-    return;
-  }
-  if (!select.options.length) {
-    for (const entry of entrances) select.add(new Option(entry.name, entry.id));
-  }
-  select.value = agent.id;
-  select.onchange = () => {
-    const chosen = entrances.find(row => row.id === select.value);
-    select.value = agent.id;
-    if (!chosen || chosen.id === agent.id) return;
-    onSelect(chosen);
-  };
 }
 
 // 同时提供账号额度和会话用量时，异步返回的额度不能清掉正在更新的缓存统计。

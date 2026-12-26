@@ -389,7 +389,7 @@ function boot() {
 
 function startAgent() {
   syncOverlayPanelMode();
-  initAgent(entry => visitAgent(entry.id));
+  initAgent();
   refreshAgentActivity();
   const team = $('#manageTeam');
   team.hidden = !config.teamManagement;

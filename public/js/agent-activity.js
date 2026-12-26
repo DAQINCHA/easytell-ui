@@ -80,21 +80,16 @@ function describe(entry) {
 }
 
 export function refreshAgentActivity() {
-  const button = $('#agentActivity');
-  button.hidden = !config.activityFeed || config.team;
-  if (button.hidden) return;
+  const button = $('#agentPicker');
+  if (button.disabled) return;
   const agents = config.entrances.map(describe);
-  for (const option of $('#agentSelect').options) {
-    const agent = agents.find(row => row.entry.id === option.value);
-    if (agent) option.text = [agent.entry.name, ...agent.labels].join(' · ');
-  }
   const background = agents.filter(a => a.entry.id !== config.agent.id && a.priority);
   const top = background.sort((a,b) => b.priority - a.priority)[0];
   const label = top ? top.entry.name + ' ' + top.labels[0] : '';
   const count = background.reduce((n, a) => n + a.count, 0);
   button.dataset.state = top?.kind || 'idle';
   button.title = agents.map(a => a.entry.name + ' · ' + a.labels.join(' · ')).join('\n');
-  button.setAttribute('aria-label', 'Agent 状态，' + button.title.replaceAll('\n', '，'));
+  button.setAttribute('aria-label', config.agent.name + '，切换 Agent 和查看状态，' + button.title.replaceAll('\n', '，'));
   $('#agentActivityLabel').textContent = label;
   $('#agentActivityCount').hidden = !top;
   $('#agentActivityCount').textContent = top?.kind === 'offline' ? '!' : String(count);
@@ -135,7 +130,7 @@ function renderList(agents) {
       button.dataset.activityKey = entry.id + '/' + threadId;
       button.onclick = () => {
         $('#agentActivityPanel').close();
-        visit(entry.id, threadId);
+        if (threadId || entry.id !== config.agent.id) visit(entry.id, threadId);
       };
       return button;
     };
@@ -187,12 +182,17 @@ function renderList(agents) {
 }
 
 export function initAgentActivity(onVisit) {
+  if (!config.activityFeed || config.team || config.entrances.length < 2) return;
   visit = onVisit;
-  const panel = $('#agentActivityPanel');
-  $('#agentActivity').onclick = () => {
-    if (!config.activityFeed || config.team) return;
+  const button = $('#agentPicker'), panel = $('#agentActivityPanel');
+  button.disabled = false;
+  button.setAttribute('aria-haspopup', 'dialog');
+  button.setAttribute('aria-controls', panel.id);
+  button.setAttribute('aria-expanded', 'false');
+  button.onclick = () => {
     $('#agentActivityError').textContent = '';
     panel.showModal();
+    button.setAttribute('aria-expanded', 'true');
     refreshAgentActivity();
   };
   panel.onclick = event => {
@@ -200,5 +200,8 @@ export function initAgentActivity(onVisit) {
     const {top, bottom, left, right} = panel.getBoundingClientRect();
     if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) panel.close();
   };
-  panel.onclose = () => $('#agentActivityList').replaceChildren();
+  panel.onclose = () => {
+    button.setAttribute('aria-expanded', 'false');
+    $('#agentActivityList').replaceChildren();
+  };
 }

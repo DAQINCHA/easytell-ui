@@ -214,7 +214,7 @@ function handle(message) {
 
 function setStatus(kind, text) {
   $('#agentPicker').dataset.status = kind;
-  $('#agentPicker').title = text;
+  if (!config.activityFeed) $('#agentPicker').title = text;
   syncCompactHint();
   const hint = $('#bridgeStatus');
   if (kind === 'connecting') {

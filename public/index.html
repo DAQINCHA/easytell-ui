@@ -70,17 +70,11 @@ __STARTUP__
       <span id="threadReadHint" class="read-hint" role="status" hidden><span class="sr-only">正在加载对话…</span></span>
     </div>
     <div class="top-actions">
-      <button type="button" id="agentActivity" aria-haspopup="dialog" aria-controls="agentActivityPanel" aria-label="Agent 状态" hidden>
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M2 12h5l3.25-8 4 16L17 12h5"/>
-        </svg>
-        <span id="agentActivityLabel"></span><span id="agentActivityCount" hidden></span>
-      </button>
-      <label id="agentPicker" class="agent-picker">
+      <button type="button" id="agentPicker" class="agent-picker" disabled>
         <span class="agent-light" aria-hidden="true"></span><span id="agentLabel">__AGENT__</span>
+        <span id="agentActivityLabel"></span><span id="agentActivityCount" hidden></span>
         <span class="icon-slot" data-icon="chevronDown"></span>
-        <select id="agentSelect" aria-label="切换 Agent"></select>
-      </label>
+      </button>
       <button class="icon-button" id="mobileNew" type="button" aria-label="新会话"><span class="icon-slot" data-icon="plus"></span></button>
       <span id="bridgeStatus" class="bridge-status" role="status"></span>
       <button class="icon-button" id="toggleSidePanel" title="切换右侧面板" aria-controls="sidePanel" aria-expanded="false" aria-pressed="false"><span class="icon-slot" data-icon="panelRight"></span></button>

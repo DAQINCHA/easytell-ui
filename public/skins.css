@@ -16,22 +16,17 @@
 }
 .agent-picker .icon-slot, .agent-picker .icon-slot svg { width:13px; min-width:13px; height:13px }
 .agent-picker .icon-slot { color:var(--app-text-secondary); margin-left:-3px }
-.agent-picker:not(.fixed-agent):hover { background:var(--app-hover) }
-.agent-picker:focus-within { outline:2px solid var(--app-link); outline-offset:1px }
-.agent-picker.fixed-agent :is(.icon-slot,select) { display:none }
-#agentSelect { position:absolute; inset:0; height:100%; width:100%; opacity:0; cursor:pointer; font-size:16px }
+.agent-picker:disabled { opacity:1; cursor:default }
+.agent-picker:disabled .icon-slot { display:none }
+.agent-picker:enabled:hover, .agent-picker[aria-expanded=true], #agentActivityPanel button:hover { background:var(--app-hover) }
 .agent-light { width:6px; height:6px; flex:none; border-radius:50%; background:var(--app-approval) }
 .agent-picker[data-status="connected"] .agent-light { background:var(--app-success) }
-#agentActivity {
-  position:relative; display:inline-flex; align-items:center; justify-content:center; min-width:32px; height:32px;
-  padding-inline:7px; border-radius:9px; color:var(--app-text-secondary); font:550 13px/1 var(--ui);
-}
-#agentActivity[hidden], #agentActivityCount, #agentActivityLabel:empty { display:none }
-#agentActivityLabel { max-width:160px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-left:6px }
-#agentActivity:hover, #agentActivityPanel button:hover { background:var(--app-hover) }
-#agentActivity[data-state=waiting] { color:var(--app-approval) }
-#agentActivity[data-state=running] { color:var(--app-link) }
-#agentActivity[data-state=offline], #agentActivityError { color:var(--app-danger) }
+#agentActivityCount, #agentActivityLabel:empty { display:none }
+#agentActivityLabel { max-width:160px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:12px }
+.agent-picker[data-state=waiting] { --activity-color:var(--app-approval) }
+.agent-picker[data-state=offline] { --activity-color:var(--app-danger) }
+#agentActivityLabel, #agentActivityCount { color:var(--activity-color,var(--app-link)) }
+#agentActivityError { color:var(--app-danger) }
 #agentActivityPanel {
   --offset:calc(var(--phone-header,var(--desktop-header)) + 6px);
   position:fixed; inset:var(--offset) max(10px,env(safe-area-inset-right)) auto auto;
@@ -47,7 +42,7 @@
 #agentActivityPanel header { padding:0 0 4px 10px; justify-content:space-between }
 #agentActivityPanel section { padding-block:3px; border-top:1px solid var(--app-border-default) }
 #agentActivityPanel button { border-radius:8px; min-height:34px }
-#agentActivity:focus-visible, #agentActivityPanel button:focus-visible { outline:2px solid var(--app-link) }
+.agent-picker:focus-visible, #agentActivityPanel button:focus-visible { outline:2px solid var(--app-link) }
 #agentActivityPanel small { flex:none; margin-left:auto; color:var(--app-text-secondary); font-size:12px }
 #agentActivityPanel .icon-slot, #agentActivityPanel .icon-slot svg { width:15px; min-width:15px; height:15px }
 #agentActivityPanel .agent-summary button { padding-inline:10px }
@@ -74,23 +69,21 @@
   #skinOptions { top:auto; bottom:-7px }
 }
 @media screen and (max-width:720px), screen and (pointer:coarse) and (max-height:540px) {
-  #agentActivity { width:44px; height:44px; min-width:44px }
   #agentActivityPanel button { min-height:44px }
   #agentActivityPanel header button { min-width:44px }
   #agentActivityLabel { display:none }
   #agentActivityCount:not([hidden]) {
-    position:absolute; top:3px; right:2px; min-width:15px; height:15px; border-radius:10px;
+    min-width:15px; height:15px; border-radius:10px;
     display:grid; place-items:center; padding-inline:3px; font:650 10px/1 var(--ui);
-    background:var(--app-main); color:inherit; box-shadow:0 0 0 1px currentColor;
+    box-shadow:0 0 0 1px currentColor;
   }
-  .agent-picker { height:44px; padding-inline:5px; gap:5px; font-size:13px }
+  .agent-picker { min-width:44px; height:44px; justify-content:center; padding-inline:5px; gap:5px; font-size:13px }
   .agent-picker .icon-slot { margin-left:-2px }
   .topbar .thread-heading { overflow:hidden }
   .composer-left:has(#permissionPicker[hidden]) #composerProjectButton { padding-inline-start:2px }
   .question-custom textarea { font-size:16px }
 }
 @media (max-width:370px) {
-  .agent-picker .agent-light { display:none }
   .agent-picker { padding-inline:2px }
 }
 
