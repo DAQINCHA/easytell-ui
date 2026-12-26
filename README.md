@@ -16,7 +16,7 @@
 
 ### 在自己的电脑上启动
 
-当前支持 **Codex** 和 **Pi**。准备好 Node.js 24 或更高版本，确认要使用的 Agent 能在终端里正常对话。EasyTell UI 无需安装 npm 依赖，也无需构建。
+当前支持 **Codex**、**Pi** 和 **Antigravity**。准备好 Node.js 24 或更高版本，确认要使用的 Agent 能在终端里正常对话。EasyTell UI 无需安装 npm 依赖，也无需构建。
 
 下载代码后，在 `easytell-ui` 目录运行以下命令，保持终端打开。
 
@@ -26,7 +26,8 @@ node server.js
 
 在本机浏览器打开 [http://127.0.0.1:8899/](http://127.0.0.1:8899/)。默认启用 Codex 和 Pi，仅限本机访问。直接打开这个管理员地址无需密码。
 
-- **只用一个 Agent** 时，把启动命令换成 `EASYTELL_AGENT=codex node server.js` 或 `EASYTELL_AGENT=pi node server.js`。
+- **只用一个 Agent** 时，设置 `EASYTELL_AGENT=codex`、`pi` 或 `agy` 后启动。
+- **加上 Antigravity** 时，先用运行服务的账号在终端通过 `agy login` 登录，再运行 `EASYTELL_AGENT=codex,pi,agy node server.js`。网页通过官方 `agy acp` 连接，无需填写或复制 Google 凭据。
 - **用手机或其他电脑访问** 时，先按[运行维护指南](OPERATIONS.md#在新机器上安装)设置管理员密码，再开放局域网或 Tailscale 地址。普通 HTTP 本身不加密传输。
 
 ### 开始第一条对话
@@ -58,8 +59,9 @@ node server.js
 
 - **Codex** 支持 `/plan` 只读计划、操作审批、子任务和改动审阅。输入 `/side` 可带着主对话的上下文临时追问。**关闭面板会清空旁聊**，重要结论请先复制到主对话。
 - **Pi** 支持原生命令、技能和扩展交互。可以在「历史版本和分支」里切回旧回复，在「工具与设置 → 用量与缓存」查看当前分支的用量。部分终端专属界面需要回到 Pi 终端使用。
+- **Antigravity** 使用原生会话，模型菜单列出 `agy models` 中的选项。网页沿用队列、审批卡片和导出功能。可以手动改名，网页不会额外调用模型生成标题。
 
-两者都能在回复后另开分支。编辑或重试时，Codex 会另开会话，Pi 在同一会话中保留多个版本。**切换分支不会撤销已经写入项目的改动。**
+Codex 和 Pi 都能在回复后另开分支。编辑或重试时，Codex 会另开会话，Pi 在同一会话中保留多个版本。**切换分支不会撤销已经写入项目的改动。**
 
 <details>
 <summary>标题、附件和文件改动</summary>
@@ -98,14 +100,15 @@ node server.js
 | Codex 个人和团队对话 | 共用原生库 `~/.codex/sessions/`，归档在 `~/.codex/archived_sessions/`。网页按团队归属记录区分，原生终端可能看到两类对话 |
 | Pi 个人对话 | `~/.pi/agent/sessions/`，按工作区存放，与终端共用 |
 | Pi 团队对话 | `data/pi/sessions/`，与个人对话分目录保存。网页归档状态、附件引用等在 `data/pi/index/` |
-| 个人上传 | `data/codex/uploads/`、`data/pi/uploads/` |
+| Antigravity 个人和团队对话 | 正文由 `agy` 保管，网页改名和未正常结束的轮次状态存放在 `data/agy/webui-sessions.json` |
+| 个人上传 | `data/<agent>/uploads/` |
 | 团队归属和上传 | `data/<agent>/team/workspaces/<ID>/` 下的 `webui-library.json` 和 `uploads/` |
 | 网页设置 | 管理员登录凭据、共用模板和团队设置的默认路径分别是 `data/login.json`、`data/templates.json`、`data/team-access.json` |
 | 草稿和外观 | 保存在当前浏览器，换设备、地址或端口后可能看不到原来的设置和草稿 |
 
-**只备份网页数据无法恢复全部对话。** 运行 `npm run backup -- plan` 可预览备份范围，不会写入文件。网页备份包含 Pi 团队对话、索引、分组、模板和上传附件。Codex 原生库、Pi 个人会话和项目文件需要另行备份。
+**只备份网页数据无法恢复全部对话。** 运行 `npm run backup -- plan` 可预览备份范围，不会写入文件。网页备份包含 Pi 团队对话、索引、分组、模板和上传附件。Codex 和 Antigravity 原生会话、Pi 个人会话和项目文件需要另行备份。
 
-即使移除了团队工作区，也要保留它的归属记录。丢失这些记录可能让团队的 Codex 对话出现在个人列表。具体操作见[备份与恢复](OPERATIONS.md#备份与恢复)。
+即使移除了团队工作区，也要保留它的归属记录。丢失这些记录可能让团队的 Codex 或 Antigravity 对话出现在个人列表。具体操作见[备份与恢复](OPERATIONS.md#备份与恢复)。
 
 ## 配置与开发
 
@@ -118,7 +121,8 @@ node server.js
 
 | 变量 | 用途 |
 | --- | --- |
-| `EASYTELL_AGENT` | 默认 `both` 固定启用 Codex 和 Pi。单开填 `codex` 或 `pi`。多项用逗号分隔，例如 `pi,codex` 优先打开 Pi。新增入口需明确列出 |
+| `EASYTELL_AGENT` | 默认 `both` 固定启用 Codex 和 Pi。可选 `codex`、`pi`、`agy`，多项用逗号分隔，例如 `pi,agy` 优先打开 Pi |
+| `EASYTELL_AGY_BIN` | Antigravity CLI 可执行文件路径，默认用 `PATH` 中的 `agy` |
 | `EASYTELL_PORT`、`EASYTELL_TEAM_PORT` | 管理员和团队入口端口。默认分别为 `8899` 和 `8900`，单个 Agent 的团队端口默认是管理员端口加一 |
 | `EASYTELL_HOST` | 单个监听地址，默认 `127.0.0.1` |
 | `EASYTELL_LISTEN` | 优先于 `EASYTELL_HOST`。保留本机入口，另填服务器 IPv4 地址和允许来源的网段前缀，如 `192.168.1.20/24`。多项用逗号分隔 |

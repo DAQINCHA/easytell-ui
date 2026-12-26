@@ -44,7 +44,7 @@ env -u EASYTELL_LISTEN EASYTELL_HOST=127.0.0.2 EASYTELL_SETUP_HOST=127.0.0.2 nod
 
 1. 记下当前提交、启用名单、团队授权和数据位置。暂停写入并按下文备份。若要撤销最后一个团队入口，请关闭团队访问。
 2. 从同一提交用 `git archive` 导出到新的私有目录，排除要移除的专属文件。不要在正在使用的目录直接删文件。按当前版本核对下表，每次只排除一侧。
-3. 在副本的 `lib/agents/registry.js` 和 `public/agents/index.js` 取消对应的后端和界面登记。将 `EASYTELL_AGENT` 明确设为保留项。取消登记后仍填 `both` 会因缺少指定编号而停止启动。保留 `lib/agent-compatibility.js`、`lib/web-data.js` 和全部业务数据。
+3. 在副本的 `lib/agents/registry.js` 取消对应的后端登记。Codex 和 Pi 还需取消 `public/agents/index.js` 中对应的界面登记。将 `EASYTELL_AGENT` 明确设为保留项。`both` 要求同时登记 Codex 和 Pi。保留 `lib/agent-compatibility.js`、`lib/web-data.js` 和全部业务数据。
 4. 用 `npm run check` 检查副本。沿用隔离环境的端口、登录、网页数据、原生库和工作区，一次只运行一份。确认健康接口、实际收发及团队授权。已登记且启用但模块缺失时，仍有其他入口可用的服务会对缺失项返回 503。取消登记后，旧管理员接口返回 404，团队接口返回 403。团队网页可跳转到仍获授权的入口。
 5. 接回时先等任务、待审批和队列清空，再停掉隔离实例。换回同一提交的完整代码与登记，核对原编号、浏览器存储前缀和团队授权，按需恢复启用名单。使用最新数据续聊，核对期间新增的会话、附件、分组和偏好。避免用旧快照覆盖新记录。
 
@@ -52,6 +52,7 @@ env -u EASYTELL_LISTEN EASYTELL_HOST=127.0.0.2 EASYTELL_SETUP_HOST=127.0.0.2 nod
 | --- | --- |
 | Codex | `lib/agents/codex.js`、`lib/agents/codex/`，`lib/` 下的 `live-session-service.js`、`profile-service.js`、`sidebar-projects.js`、`side-chat.js`、`thread-titles.js`、`usage.js`、`review-service.js`、`review-state.js`，以及 `public/agents/codex/`、`public/codex-icons.js`、`public/codex-surfaces.js`、`public/js/review.js`、`public/js/side-chat.js` |
 | Pi | `lib/agents/pi.js`、`lib/agents/pi-*.js`、`lib/upload-management.js`、`public/agents/pi/`、`public/js/uploads.js` |
+| Antigravity | `lib/agents/agy.js`、`lib/agents/agy-events.js` |
 
 ## 权限核对
 
@@ -59,11 +60,11 @@ env -u EASYTELL_LISTEN EASYTELL_HOST=127.0.0.2 EASYTELL_SETUP_HOST=127.0.0.2 nod
 | --- | --- |
 | 未登录的网络访问 | 两个入口都能看到登录页，读取工作区和团队设置应返回 401。团队入口在本机也要登录 |
 | 管理员和团队 | 两种登录各自独立。团队不能管理账号、修改模板、清理个人上传或进入团队管理 |
-| 两个 Agent | 同一角色登录一次即可切换已授权的 Agent。工作区名单、默认目录与模板共用，文件夹分组、对话和上传按 Agent 分开 |
+| 切换 Agent | 同一角色登录一次即可切换已授权的 Agent。工作区名单、默认目录与模板共用，文件夹分组、对话和上传按 Agent 分开 |
 | 工作区 | 团队网页只能浏览当前共享目录、所属上传和有权查看的会话生成图。已授权的另一个工作区也要切换过去才能访问 |
 | 撤销授权 | 取消一个 Agent 的授权不影响另一个。移除工作区后原入口失效。改团队密码后需重新登录，管理员登录保留 |
 
-**团队成员使用同一个团队身份。** 同一工作区的项目文件由两个 Agent 和成员共享。管理端的浏览范围包括用户主目录、初始工作区和附加目录，文件预览还可使用临时目录。网页的目录限制不能限制所有命令。Pi 和完全访问模式的 Codex 仍可按服务账号的系统权限操作文件，成员也会共用额度和任务模板。仅向可信成员开放。
+**团队成员使用同一个团队身份。** 同一工作区的项目文件由各 Agent 和成员共享。管理端的浏览范围包括用户主目录、初始工作区和附加目录，文件预览还可使用临时目录。网页的目录限制不能限制所有命令。成员会共用服务端身份、额度和任务模板。仅向可信成员开放，并确认所用授权允许团队使用。
 
 验证撤权、改密码和切换目录请使用隔离实例。分开设置端口、`EASYTELL_DATA_DIR`、`CODEX_HOME`、Pi 的配置与会话目录，使用单独的浏览器环境。先创建专用的 Codex 主目录。不能让演练实例和正式服务共写一个原生会话库。
 
@@ -76,10 +77,11 @@ env -u EASYTELL_LISTEN EASYTELL_HOST=127.0.0.2 EASYTELL_SETUP_HOST=127.0.0.2 nod
 | 网页业务数据 | 下方工具备份共用模板、各 Agent 的个人及团队索引、分组、置顶、分支、导入记录、上传附件、Pi 的网页索引和本地会话。保留授权名单与工作区配置，去除登录凭据并关闭团队访问 |
 | Codex 原生库 | 单独保留实际 Codex 主目录中的会话、已归档会话、生成图片和配套索引。通常在 `CODEX_HOME` 或 `~/.codex`，以 CLI 实际使用的位置为准。网页工具不复制这些内容 |
 | Pi 个人会话 | 单独保留 `PI_CODING_AGENT_SESSION_DIR`，未指定时用 `PI_CODING_AGENT_DIR` 下的 `sessions/`，默认 `~/.pi/agent/sessions/` |
+| Antigravity 原生会话 | 由 `agy` 在服务账号下管理，默认目录为 `~/.gemini/antigravity-cli/`。网页只备份索引、归属和附件。单独保留原生会话时避开登录凭据 |
 | 项目文件及服务设置 | 工作区里的实际文件需要单独备份。记录服务账号、路径、监听范围、CLI 版本与 Git 提交。保留本机服务配置，密钥、证书和登录信息不上交代码库。新机器重新登录 CLI |
 | 浏览器 | 草稿、外观和部分偏好跟随浏览器地址，换地址、端口或设备前另存重要草稿。运行中的任务和待发送队列无法从备份恢复 |
 
-**务必保留所有团队工作区的归属索引**，包括已撤销的工作区。Codex 的正文和归属记录分开保存。丢失 `data/<agent>/team/workspaces/<ID>/webui-library.json` 可能让旧团队会话出现在个人列表中。保留原工作区的真实绝对路径，换路径会生成新的工作区 ID。网页按入口、个人或团队工作区、附件编号和原文件名解析旧上传路径。普通项目文件引用仍可能依赖原来的绝对路径。
+**务必保留所有团队工作区的归属索引**，包括已撤销的工作区。Codex 和 Antigravity 的正文和归属记录分开保存。丢失 `data/<agent>/team/workspaces/<ID>/webui-library.json` 可能让旧团队会话出现在个人列表中。保留原工作区的真实绝对路径，换路径会生成新的工作区 ID。网页按入口、个人或团队工作区、附件编号和原文件名解析旧上传路径。普通项目文件引用仍可能依赖原来的绝对路径。
 
 ### 创建并校验
 
@@ -87,7 +89,7 @@ env -u EASYTELL_LISTEN EASYTELL_HOST=127.0.0.2 EASYTELL_SETUP_HOST=127.0.0.2 nod
 
 [网页数据收录规则](lib/web-data.js)独立于已启用的模块。移除模块时也要保留它的数据声明。工具继续读写 `easy-baton-web-1`，跳过登录文件，只保留关闭状态的团队名单与目录。遇到未声明的数据、业务文件链接或原生会话库混放会停止。请先核对来源和保存范围，切勿为通过备份而删除原数据。
 
-正式备份前等两个 Agent、团队和原生终端没有运行中、待审批或排队任务，再暂停写入。建议在维护窗口停服后，把网页数据与原生库做同一时间点的备份。使用现有的受保护存储，避开网页目录、共享工作区和其他代码仓库。下列命令中的目录变量需要按实际存储位置设置。
+正式备份前等所有 Agent、团队和原生终端没有运行中、待审批或排队任务，再暂停写入。建议在维护窗口停服后，把网页数据与原生库做同一时间点的备份。使用现有的受保护存储，避开网页目录、共享工作区和其他代码仓库。下列命令中的目录变量需要按实际存储位置设置。
 
 ```sh
 npm run backup -- create "$BACKUP_PARENT"
