@@ -58,7 +58,7 @@
 .agent-job { width:100%; padding:4px 7px 4px 24px; font-size:13px }
 .agent-job .icon-slot { color:var(--app-text-secondary) }
 #agentActivityError:not(:empty) { padding:6px 10px; font-size:13px }
-#teamAgents, #teamWorkspaceAgents { display:flex; align-items:center; flex-wrap:wrap; gap:4px }
+#teamAgents { display:flex; align-items:center; flex-wrap:wrap; gap:4px }
 #teamAgents label {
   display:inline-flex; align-items:center; min-height:36px; gap:7px;
   font:500 14px/1.4 var(--ui); padding-inline:8px; cursor:pointer;
@@ -66,16 +66,6 @@
 #teamAgents label:has(:disabled) { cursor:default }
 #teamAgents input { width:16px; height:16px; padding:0; margin:0; accent-color:var(--app-link) }
 #teamWarning { white-space:pre-line }
-#teamWorkspaceAgents { margin-block:4px; border-bottom:1px solid var(--app-border-default) }
-#teamWorkspaceAgents button {
-  display:inline-flex; align-items:center; gap:6px; position:relative;
-  min-width:56px; justify-content:center; color:var(--app-text-secondary);
-}
-#teamWorkspaceAgents button[aria-pressed=true] { font-weight:600; color:var(--app-text) }
-#teamWorkspaceAgents button[aria-pressed=true]::after {
-  content:""; position:absolute; inset:auto 8px -1px; height:2px; background:var(--app-link);
-}
-#teamWorkspaceAgents small { font-size:12px; font-weight:400; color:var(--app-text-secondary) }
 @media screen and (max-width:720px), screen and (pointer:coarse) {
   #teamAgents label { min-height:44px }
 }

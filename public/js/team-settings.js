@@ -1,4 +1,4 @@
-import { agentFetch, config } from "./access.js";
+import { agentFetch } from "./access.js";
 import { $, toast } from './context.js';
 import { openFolderPicker } from './workspace.js';
 import { setMobileSidebarOpen } from './panels.js';
@@ -60,8 +60,8 @@ export function initTeamSettings() {
   const dialog = $('#teamDialog'), form = $('#teamPasswordForm'), error = $('#teamError');
   const settings = $('#teamSettings'), toggle = $('#toggleTeam');
   const password = $('#teamPassword'), edit = $('#editTeamPassword');
-  const agents = $('#teamAgents'), workspaceAgents = $('#teamWorkspaceAgents');
-  let current, loading, workspaceAgent;
+  const agents = $('#teamAgents');
+  let current, loading;
 
   function showPassword(show) {
     form.reset();
@@ -89,8 +89,7 @@ export function initTeamSettings() {
         const grant = input.checked;
         if (data.enabled) {
           const message = grant
-            ? '允许团队使用 ' + agent.name + '？已登录的成员也会立即获得权限。' +
-              (agent.workspaces.some(item => item.available) ? '' : '当前没有可用工作区，添加后成员才能使用。')
+            ? '允许团队在所有共享工作区使用 ' + agent.name + '？已登录的成员也会立即获得权限。'
             : '收回团队的 ' + agent.name + ' 权限？将尝试停止该 Agent 的团队任务并清空待发队列，保留工作区设置和历史对话。其他 Agent 不受影响。';
           if (!confirm(message + '\n\n' + warning(agent))) {
             input.checked = agent.allowed;
@@ -105,35 +104,27 @@ export function initTeamSettings() {
     }
   }
 
-  function showWorkspaces(agent) {
-    workspaceAgent = agent;
-    for (const button of workspaceAgents.children) {
-      button.setAttribute('aria-pressed', String(button.dataset.agent === agent.id));
-    }
-    $('#addTeamWorkspace').title = '为 ' + agent.name + ' 添加工作区';
-    $('#teamWorkspaceHint').textContent = agent.allowed ? '' : agent.name + ' 尚未授权，配置工作区不会开放访问。';
+  function showWorkspaces({workspaces, defaultId}) {
     const list = $('#teamWorkspaceList');
     list.replaceChildren();
-    if (!agent.workspaces.length) list.textContent = agent.allowed
-      ? '尚未添加工作区，团队成员暂时无法使用 ' + agent.name + '。' : '尚未添加工作区。';
-    const agentId = agent.id;
-    for (const {id, name, path, available} of agent.workspaces) {
+    if (!workspaces.length) list.textContent = '尚未添加团队工作区。';
+    for (const {id, name, path, available} of workspaces) {
       const row = document.createElement('div'), title = document.createElement('strong');
       const detail = document.createElement('small'), buttons = document.createElement('div');
       row.className = 'team-root';
       title.textContent = name;
-      if (id === agent.defaultId || !available) {
+      if (id === defaultId || !available) {
         const badge = document.createElement('span');
         badge.textContent = available ? '默认' : '目录不可用';
         title.append(badge);
       }
       detail.textContent = path;
-      if (id !== agent.defaultId && available) buttons.append(action('设为默认', () => change({action:'default', agentId, id})));
-      buttons.append(action('改名', () => editLabel(agent.name + ' 团队工作区名称', name, 80,
-        name => submit({action:'rename', agentId, id, name}))));
+      if (id !== defaultId && available) buttons.append(action('设为默认', () => change({action:'default', id})));
+      buttons.append(action('改名', () => editLabel('团队工作区名称', name, 80,
+        name => submit({action:'rename', id, name}))));
       buttons.append(action('移除', () => {
-        if (confirm('从 ' + agent.name + ' 移除团队工作区“' + name + '”？将尝试停止该工作区的团队任务并清空待发队列，保留文件和对话。')) {
-          change({action:'remove', agentId, id});
+        if (confirm('移除团队工作区“' + name + '”？所有已授权的 Agent 都会停止共享此目录。系统将尝试停止该工作区内所有 Agent 的团队任务，并清空待发队列。文件和历史对话会保留。')) {
+          change({action:'remove', id});
         }
       }, 'destructive'));
       row.append(title, detail, buttons);
@@ -153,18 +144,7 @@ export function initTeamSettings() {
     $('#teamAddresses').replaceChildren(...hosts.map(host => addressRow(host, data.port)));
     if (!hosts.length) $('#teamAddresses').textContent = '当前服务仅监听本机。请先配置局域网监听地址。';
     renderAgents(data);
-    workspaceAgents.replaceChildren();
-    for (const agent of data.agents) {
-      const button = action(agent.name, () => showWorkspaces(agent));
-      button.dataset.agent = agent.id;
-      button.setAttribute('aria-controls', 'teamWorkspaceList');
-      const count = document.createElement('small');
-      count.textContent = agent.workspaces.length;
-      button.append(count);
-      workspaceAgents.append(button);
-    }
-    const selected = workspaceAgent?.id || config.agent.id;
-    showWorkspaces(data.agents.find(agent => agent.id === selected) || data.agents[0]);
+    showWorkspaces(data);
   }
 
   async function submit(change) {
@@ -195,7 +175,6 @@ export function initTeamSettings() {
   $('#manageTeam').hidden = false;
   $('#manageTeam').onclick = () => {
     setMobileSidebarOpen(false);
-    workspaceAgent = null;
     settings.hidden = true;
     dialog.showModal();
     change();
@@ -225,11 +204,8 @@ export function initTeamSettings() {
       change({action:'enable'});
     }
   };
-  $('#addTeamWorkspace').onclick = () => {
-    const {id:agentId, name:agentName} = workspaceAgent;
-    openFolderPicker(path => {
-      editLabel(agentName + ' 团队工作区名称', path.split('/').filter(Boolean).at(-1) || path, 80,
-        name => submit({action:'add', agentId, path, name}));
-    }, agentId);
-  };
+  $('#addTeamWorkspace').onclick = () => openFolderPicker(path => {
+    editLabel('团队工作区名称', path.split('/').filter(Boolean).at(-1) || path, 80,
+      name => submit({action:'add', path, name}));
+  });
 }

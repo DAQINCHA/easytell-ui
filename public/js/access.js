@@ -28,8 +28,7 @@ export function agentFetch(path, options = {}) {
 
 // Preserve the old primary origin's keys. Theme and skin use localStorage
 // directly so they are shared by all agents on the same origin.
-const scopedKey = (source, name) => (source.storagePrefix ?? '') + name;
-export const agentKey = name => scopedKey(config, name);
+export const agentKey = name => (config.storagePrefix ?? '') + name;
 export const agentStorage = {
   getItem:key => localStorage.getItem(agentKey(key)),
   setItem:(key, value) => localStorage.setItem(agentKey(key), value),
@@ -39,8 +38,8 @@ export const agentStorage = {
 // 新标签页沿用上次打开的位置。此后只用当前标签页的选择，
 // 包括明确选了“新对话”的空值。刷新及切换 Agent 时也不会跟着其它页面跳转。
 export const tabSelection = {
-  getItem(key, source = config) {
-    const scoped = scopedKey(source, key);
+  getItem(key) {
+    const scoped = agentKey(key);
     const saved = sessionStorage.getItem(scoped);
     if (saved !== null) return saved || null;
     const initial = localStorage.getItem(scoped);
