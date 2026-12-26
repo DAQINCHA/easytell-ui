@@ -543,12 +543,42 @@ function syncSidebar() {
 }
 
 const textField = 'textarea, input:not([type=checkbox],[type=radio],[type=file],[type=range]), [contenteditable=true]';
+const phoneLayout = matchMedia('(max-width:720px), (pointer:coarse) and (max-height:540px)');
+
+function bindMobileActions() {
+  const more = $('#mobileMore'), menu = $('#mobileActions');
+  const picker = $('#agentPicker'), panel = $('#toggleSidePanel'), title = $('#regenerateTitle');
+
+  // 共用原来的按钮，切换 Agent 或对话时权限、状态和点击行为始终一致。
+  function placeActions() {
+    if (!$('#app').contains(picker)) return; // 没有工作区的团队入口在提示页切换 Agent。
+    if (phoneLayout.matches) {
+      menu.append(picker, panel, title);
+    } else if (menu.contains(picker)) {
+      menu.close();
+      $('#mobileNew').before(picker);
+      $('#bridgeStatus').after(panel);
+      $('#threadReadHint').before(title);
+    }
+  }
+  placeActions();
+  phoneLayout.addEventListener('change', placeActions);
+  more.onclick = () => {
+    more.focus({preventScroll:true});
+    menu.showModal();
+    more.setAttribute('aria-expanded', 'true');
+  };
+  // 在按钮打开下一个面板前先关闭菜单，让焦点能回到「更多」。
+  menu.addEventListener('click', event => {
+    if (event.target === menu || event.target.closest('button:enabled')) menu.close();
+  }, true);
+  menu.onclose = () => more.setAttribute('aria-expanded', String(menu.open));
+}
 
 // 部分手机弹出键盘后只缩小可视区，页面的 100dvh 仍是原来的高度。
 function bindMobileKeyboard() {
   const viewport = window.visualViewport;
   if (!viewport) return;
-  const mobile = matchMedia('(max-width:720px), (pointer:coarse) and (max-height:540px)');
   const app = $('#app');
   let frame;
   function sync() {
@@ -558,10 +588,10 @@ function bindMobileKeyboard() {
     const open = app.classList.contains('keyboard-open');
     if (!typing && !open) return;
     // 缩放不当成键盘。转屏时等两种视口宽度同步，避免套用上一方向的高度。
-    if (mobile.matches && typing &&
+    if (phoneLayout.matches && typing &&
         (Math.abs(viewport.scale - 1) > .03 || Math.abs(viewport.width - innerWidth) >= 4)) return;
     const height = Math.round(viewport.height), gap = innerHeight - height;
-    const fit = mobile.matches && height > 0 && Math.abs(viewport.scale - 1) <= .03 &&
+    const fit = phoneLayout.matches && height > 0 && Math.abs(viewport.scale - 1) <= .03 &&
       gap > (open && typing ? 2 : 80);
     if (!fit && !open) return;
 
@@ -699,6 +729,7 @@ function bindSidebarSwipe() {
   return cancel;
 }
 
+bindMobileActions();
 bindMobileKeyboard();
 const cancelSidebarSwipe = bindSidebarSwipe();
 $('#toggleSidebar').onclick = () => setSidebarOpen($('#toggleSidebar').getAttribute('aria-expanded') === 'false');

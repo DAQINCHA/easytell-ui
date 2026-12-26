@@ -66,11 +66,11 @@ __STARTUP__
         <strong>EasyTell</strong>
       </div>
       <button class="sidebar-toolbar-button" id="sidebarSearchButton" type="button" title="搜索" aria-label="搜索对话" aria-expanded="false" aria-controls="sidebarSearchPanel"><span class="icon-slot" data-icon="search"></span></button>
-      <button class="icon-button" id="toggleSidebar" type="button" title="切换左侧栏" aria-label="切换左侧栏" aria-expanded="false" aria-controls="sidebar"><span class="icon-slot" data-icon="panelLeft"></span></button>
+      <button class="icon-button" id="toggleSidebar" type="button" title="切换左侧栏" aria-label="切换左侧栏" aria-expanded="false" aria-controls="sidebar"><span class="icon-slot" data-icon="panelLeft"></span><span class="icon-slot" data-icon="menu"></span></button>
     </div>
     <div class="thread-heading">
       <span id="threadTitle" aria-live="polite">新任务</span>
-      <button class="icon-button" id="regenerateTitle" type="button" title="重新生成标题" aria-label="重新生成标题" hidden><span class="icon-slot" data-icon="sparkles"></span></button>
+      <button class="icon-button" id="regenerateTitle" type="button" title="重新生成标题" aria-label="重新生成标题" hidden><span class="icon-slot" data-icon="sparkles"></span><span class="mobile-action-label">重新生成标题</span></button>
       <span id="threadReadHint" class="read-hint" role="status" hidden><span class="sr-only">正在加载对话…</span></span>
     </div>
     <div class="top-actions">
@@ -79,9 +79,11 @@ __STARTUP__
         <span id="agentActivityLabel"></span><span id="agentActivityCount" hidden></span>
         <span class="icon-slot" data-icon="chevronDown"></span>
       </button>
-      <button class="icon-button" id="mobileNew" type="button" aria-label="新对话"><span class="icon-slot" data-icon="newChat"></span></button>
+      <button class="icon-button" id="mobileNew" type="button" aria-label="新对话"><span class="icon-slot" data-icon="plus"></span></button>
+      <button class="icon-button" id="mobileMore" type="button" aria-label="更多操作" aria-describedby="agentActivityLabel bridgeStatus" aria-haspopup="dialog" aria-controls="mobileActions" aria-expanded="false"><span class="icon-slot" data-icon="ellipsis"></span></button>
       <span id="bridgeStatus" class="bridge-status" role="status"></span>
-      <button class="icon-button" id="toggleSidePanel" title="切换右侧面板" aria-controls="sidePanel" aria-expanded="false" aria-pressed="false"><span class="icon-slot" data-icon="panelRight"></span></button>
+      <button class="icon-button" id="toggleSidePanel" type="button" title="切换右侧面板" aria-controls="sidePanel" aria-expanded="false" aria-pressed="false"><span class="icon-slot" data-icon="panelRight"></span><span class="mobile-action-label">右侧面板</span></button>
+      <dialog id="mobileActions" class="session-actions" aria-label="更多操作" closedby="any"></dialog>
     </div>
   </header>
 
