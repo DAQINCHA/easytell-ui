@@ -951,8 +951,12 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
   display:grid; align-content:start; gap:9px; padding:3px 11px 7px;
   font-size:12px; color:var(--app-text-secondary); font-variant-numeric:tabular-nums;
 }
-#sidebarUsageDetails .usage-loading { min-height:105px }
+/* 菜单从底部向上展开。查询前后都留出两组额度和一行记录时间的位置。 */
+#sidebarUsageDetails[data-account] {
+  height:98px; align-content:safe center; overflow-y:auto; gap:6px; line-height:16px;
+}
 #sidebarUsageDetails small { font-size:11px }
+#sidebarUsageDetails[data-account] small { line-height:14px }
 #sidebarUsageDetails > small { order:1 }
 #sidebarUsageDetails .usage-detail {
   display:grid; grid-template-columns:4em minmax(0,1fr) 4em; gap:1px 6px;

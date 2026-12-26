@@ -87,12 +87,7 @@ export async function loadUsage(root) {
     detail.textContent = 'API 密钥模式不提供订阅额度';
     return;
   }
-  if (!detail.hasChildNodes()) {
-    const pending = document.createElement('span');
-    pending.className = 'usage-loading';
-    pending.textContent = '正在读取额度…';
-    detail.append(pending);
-  }
+  if (!detail.hasChildNodes()) detail.textContent = '正在读取额度…';
   const current = () => root === visibleUsageDetails() && accountUsageRequestGate.isCurrent(requestId);
   try {
     const usage = await rpc('account/rateLimits/read');

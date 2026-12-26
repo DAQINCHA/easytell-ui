@@ -10,6 +10,7 @@ export function initAgent() {
   }
   const {account, cacheUsage} = capabilities;
   $("#usageSeparator").hidden = $("#sidebarUsage").hidden = $("#sidebarUsageDetails").hidden = !account && !cacheUsage;
+  $("#sidebarUsageDetails").toggleAttribute("data-account", !!account);
   $("#usageLabel").textContent = cacheUsage ? (account ? "额度与用量" : "用量与缓存") : "剩余额度";
   $("#usageTitle").textContent = cacheUsage ? (account ? "额度、用量与缓存" : "会话用量与缓存")
     : (account ? "状态与额度" : "上下文用量");
