@@ -1,5 +1,4 @@
 import { disposeFeatures, features, loadFeatures, mountFeatures } from "./connection/features.js";
-import { desktopLayout, initDesktopLayout } from "./ui/desktop.js";
 import { initAgent } from "./connection/agent.js";
 import { initAgentActivity, refreshAgentActivity } from "./connection/agent-activity.js";
 import { config, selectAgent, tabSelection } from "./connection/access.js";
@@ -99,7 +98,6 @@ initMessageRail();
 initToolsMenu();
 $('#mobileNew').onclick = () => startNewTask();
 $('#regenerateTitle').onclick = regenerateTitle;
-initDesktopLayout();
 hydrateIcons();
 $('#sidebarBrandMark').innerHTML = brandMark();
 $('#emptyBrandMark').innerHTML = brandMark('empty-brand-mark');
@@ -383,7 +381,7 @@ function startAgent() {
   connect();
 }
 boot();
-if (window.isSecureContext && 'serviceWorker' in navigator && !desktopLayout) {
+if (window.isSecureContext && navigator.serviceWorker?.register) {
   navigator.serviceWorker.register('/sw.js', {updateViaCache:'none'}).catch(() => {
     // Private browsing or browser policies may disable the offline page.
   });

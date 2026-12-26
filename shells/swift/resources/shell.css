@@ -1,3 +1,12 @@
+:root { --desktop-header: 52px }
+.sidebar > .sidebar-product { flex: none; height: 40px; padding: 0 16px }
+#cliVersionBadge {
+  min-width: 0; margin-left: auto; padding: 2px 6px; border-radius: 4px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 10px; font-variant-numeric: tabular-nums; line-height: 16px;
+  background: var(--app-hover); color: var(--app-text-secondary);
+}
+
 /* 侧栏右边缘跟随网格列一起移动。收起时已移出窗口，网页也会设置 inert，
    无需再隐藏内容，避免 WebKit 展开时等到动画结束才重绘文字。 */
 :root:not(.mobile-device) #sidebar {
@@ -7,7 +16,7 @@
   transition: none;
 }
 
-/* 保留网页原有的顶栏高度，分隔线画在内部，不占内容高度。 */
+/* 分隔线画在顶栏内部，不占内容高度。 */
 :root .topbar {
   border-bottom: 0;
   -webkit-user-select: none;

@@ -52,6 +52,8 @@ open shells/swift/build/EasyTell.app
 - **已有服务器** 时，选「连接远程设备」，填入平时使用的 EasyTell 服务地址和端口，登录后在右上角切换 Agent。Mac 可以只保留 `EasyTell.app`，无需安装 Node.js 或 Agent。只连接可信设备，密码在登录页输入。
 - **使用这台 Mac** 会先连接本机已有的 EasyTell 服务，默认地址为 `http://127.0.0.1:8899/`。端口空闲时，客户端用本机 Node.js 24 或更高版本启动项目里的 `server.js`。请保留完整仓库，装好要使用的 Agent 并登录。移走应用后可在「设备 → 指定本机项目目录」选择仓库。
 
+首次从旧版升级时，请用这版代码重新构建一次应用，恢复 Mac 顶栏、版本角标和通知权限提示。只使用浏览器时无需构建客户端。
+
 按 ⇧⌘N 添加远程设备，⌘1 至 ⌘9 切换设备，也可以在「设备」菜单另开窗口。关闭最后一个窗口会退出客户端，**由客户端启动的本机服务也会停止，可能中断任务**。远程服务和独立启动的本机服务继续运行。更多设置见[客户端维护](docs/operations.md#mac-客户端)。
 
 ## 日常使用
@@ -170,7 +172,7 @@ Antigravity 的「归档」只在 EasyTell 内生效，可从「工具与设置 
 | --- | --- |
 | 服务端接口 | [lib/application.js](lib/application.js) 统一处理请求，配置、连接、权限、团队、会话、工作区和媒体各有独立目录 |
 | 公共网页 | [public/app/](public/app/) 按功能分组，[main.js](public/app/main.js) 和 [login.js](public/app/login.js) 分别负责主页面和登录页。图标等静态资源放在 [public/assets/](public/assets/) |
-| Mac 客户端 | [shells/swift/](shells/swift/) 管理窗口、设备和系统通知，网页端在 [desktop.js](public/app/ui/desktop.js) 对接 |
+| Mac 客户端 | [shells/swift/](shells/swift/) 管理窗口、设备和系统通知。由客户端加载[专属脚本和样式](shells/swift/resources/)，网页版可独立运行 |
 | 前后端共用的代码 | [public/shared/](public/shared/) 存放两端都需要的消息、错误和路径处理逻辑，只放可以公开给浏览器的代码 |
 | 单个 Agent 的功能 | 后端放在 [lib/agents/](lib/agents/) 下，专属界面和样式放在 [public/agents/](public/agents/) 下，子目录使用相同的 Agent 编号 |
 

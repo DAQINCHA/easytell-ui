@@ -53,6 +53,13 @@ final class ShellWindowController: NSObject, NSWindowDelegate, WKNavigationDeleg
         scripts.add(handler, name: "shellHosts")
         scripts.addScriptMessageHandler(bridge.makeMessageHandler(windowId: windowId),
                                         contentWorld: .page, name: NotificationBridge.messageName)
+        // 断线和重试由原生窗口处理。网页入口执行前，仅在主页面隐藏离线服务能力。
+        scripts.addUserScript(WKUserScript(source: """
+            if (['http:', 'https:'].includes(location.protocol) &&
+                ['/', '/index.html'].includes(location.pathname) && 'serviceWorker' in navigator) {
+              Object.defineProperty(navigator, 'serviceWorker', {value: undefined});
+            }
+            """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         scripts.addUserScript(bridge.userScript())
         webView = WKWebView(frame: .zero, configuration: config)
         super.init()

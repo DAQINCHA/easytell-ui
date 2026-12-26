@@ -56,9 +56,6 @@ export function renderCliVersion({cliVersion:version = '', canCheckVersion}) {
   $('#cliVersion').textContent = version;
   $('#cliVersionInfo').hidden = !version;
   $('.sidebar-product').title = version ? `${config.agent.name} CLI ${version}` : '';
-  const badge = $('#cliVersionBadge');
-  badge.hidden = !version || !document.documentElement.classList.contains('mac-shell');
-  badge.textContent = version ? `CLI ${version}` : '';
   if (version && state.waitingForVersion && !$('#toolsMenu').hidden) void checkCliUpdate();
 }
 

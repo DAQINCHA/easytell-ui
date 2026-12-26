@@ -11,6 +11,44 @@
   style.textContent = css;
   document.head.append(style);
 
+  // 复用网页的品牌和版本信息。切换 Agent 时，工具菜单里的版本会先清空再更新。
+  const sidebar = document.getElementById('sidebar');
+  const product = document.querySelector('.sidebar-product');
+  const version = document.getElementById('cliVersion');
+  if (sidebar && product && document.querySelector('meta[name="webui-config"]')) {
+    sidebar.prepend(product);
+    if (version) {
+      const badge = product.querySelector('#cliVersionBadge') || document.createElement('span');
+      badge.id = 'cliVersionBadge';
+      product.append(badge);
+      function updateVersion() {
+        const value = version.textContent.trim();
+        badge.hidden = !value;
+        badge.textContent = value ? 'CLI ' + value : '';
+      }
+      updateVersion();
+      new MutationObserver(updateVersion).observe(version, {childList:true, characterData:true, subtree:true});
+    }
+  }
+
+  // 权限查询可能早于或晚于网页初始化。安装时同步一次，之后跟随系统授权变化。
+  const options = document.getElementById('notificationOptions');
+  const hint = document.getElementById('notifySystemHint');
+  if (options && hint && window.Notification?.codexShell) {
+    const guidance = document.createElement('small');
+    hint.style.display = 'none';
+    hint.after(guidance);
+    function refreshPermission() {
+      guidance.textContent = Notification.permission === 'denied'
+        ? '请在 Mac 系统设置的「通知」中允许 EasyTell 发送通知'
+        : '切换到其他窗口时在 Mac 上提醒';
+      // 沿用网页打开通知菜单时的同步逻辑，不改各 Agent 的个人开关。
+      options.dispatchEvent(new Event('toggle'));
+    }
+    window.addEventListener('codex-shell-permission', refreshPermission);
+    refreshPermission();
+  }
+
   const button = document.createElement('button');
   button.id = 'macHostSwitch';
   button.type = 'button';
@@ -32,9 +70,9 @@
     pending = 0;
     const row = bar.getBoundingClientRect();
     const icon = document.querySelector('#sidebar #sidebarBrandMark')?.getBoundingClientRect();
-    const sidebar = document.getElementById('sidebar')?.getBoundingClientRect();
+    const bounds = sidebar?.getBoundingClientRect();
     // 以侧栏自身为参照，开合过渡中的 translateX 不改变左边距。
-    const left = icon?.width && sidebar?.width ? icon.left - sidebar.left : null;
+    const left = icon?.width && bounds?.width ? icon.left - bounds.left : null;
     const hotRects = [];
     // 团队暂无工作区时，Agent 按钮会移到顶栏以外的提示页，仍需避开拖动区域。
     for (const item of [...document.querySelectorAll('.topbar button, #teamNotice button'), ...handles]) {
@@ -78,7 +116,9 @@
   updateHost(name, tip, kind);
   inset(controlsEnd);
   const resize = new ResizeObserver(schedule);
-  for (const el of [bar, brand, actions, button, picker, ...handles]) resize.observe(el);
+  // 对话标题宽度会改变重新生成按钮的位置，直接重新测量可点击区域。
+  for (const el of [bar, brand, actions, button, picker, ...handles,
+                    ...bar.querySelectorAll('#threadTitle, #regenerateTitle')]) resize.observe(el);
   const changes = new MutationObserver(schedule);
   changes.observe(root, {attributes: true, attributeFilter: ['class']});
   changes.observe(document.body, {attributes: true, subtree: true, attributeFilter: ['open', 'inert']});

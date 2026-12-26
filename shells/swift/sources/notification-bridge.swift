@@ -43,19 +43,24 @@ final class NotificationBridge: NSObject, UNUserNotificationCenterDelegate {
           if (!channel || !['http:', 'https:'].includes(location.protocol)) return;
           let permission = 'default', revision = 0;
           const notices = new Map();
+          function setPermission(value) {
+            if (permission === value) return;
+            permission = value;
+            window.dispatchEvent(new Event('codex-shell-permission'));
+          }
           async function refresh() {
             const request = ++revision;
             const value = await channel.postMessage({type:'status'}).catch(() => 'denied');
-            if (request !== revision || permission === value) return;
-            permission = value;
-            window.dispatchEvent(new Event('codex-shell-permission'));
+            if (request === revision) setPermission(value);
           }
           class ShellNotification {
             static get codexShell() { return true; }
             static get permission() { return permission; }
             static async requestPermission() {
               ++revision;
-              permission = await channel.postMessage({type:'request'}).catch(() => 'denied');
+              const value = await channel.postMessage({type:'request'}).catch(() => 'denied');
+              ++revision;
+              setPermission(value);
               return permission;
             }
             constructor(title, options = {}) {

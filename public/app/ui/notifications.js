@@ -1,7 +1,6 @@
 import { agentKey, agentStorage, config } from "../connection/access.js";
 import { activityThread } from "../connection/agent-activity.js";
 import { icon as uiIcon } from "./icons.js";
-import { nativeNotifications, watchNotificationPermission } from "./desktop.js";
 import { notificationThread, taskNotificationThread, waitingStates } from "../messages/surfaces.js";
 import { rpc } from "../connection/bridge.js";
 import { $, scrollBottom, state } from "./context.js";
@@ -54,7 +53,7 @@ function playSound(failed) {
 
 export function syncTaskNotifySettings() {
   const banner = $('#notifyBanner'), sound = $('#notifySound'), system = $('#notifySystem');
-  const supported = (nativeNotifications || window.isSecureContext) && typeof window.Notification?.requestPermission === 'function';
+  const supported = typeof window.Notification?.requestPermission === 'function';
   banner.checked = agentStorage.getItem(preferenceKeys.notifyBanner) !== 'false';
   sound.disabled = $('#previewSound').disabled = !AudioEngine;
   sound.checked = !sound.disabled && agentStorage.getItem(preferenceKeys.notifySound) !== 'false';
@@ -65,11 +64,9 @@ export function syncTaskNotifySettings() {
   if (!AudioEngine) $('#notifySoundHint').textContent = '此浏览器不支持提示音';
   system.disabled = !supported || Notification.permission === 'denied';
   system.checked = supported && Notification.permission === 'granted' && agentStorage.getItem(preferenceKeys.notifySystem) !== 'false';
-  $('#notifySystemHint').textContent = !nativeNotifications && !window.isSecureContext ? '需要通过 HTTPS 或本机地址访问'
+  $('#notifySystemHint').textContent = system.disabled && !window.isSecureContext ? '需要通过 HTTPS 或本机地址访问'
     : !supported ? '此浏览器不支持系统通知'
-    : system.disabled && nativeNotifications ? '请在 Mac 系统设置的「通知」中允许 EasyTell UI 发送通知'
     : system.disabled ? '请在浏览器的网站设置中允许通知'
-    : nativeNotifications ? '切换到其他窗口时在 Mac 上提醒'
     : '切换到其他窗口或标签页时提醒';
   const anyEnabled = banner.checked || sound.checked || system.checked;
   $('#taskNotifications').dataset.enabled = String(anyEnabled);
@@ -84,7 +81,6 @@ export function syncTaskNotifySettings() {
 
 export function initTaskNotifications(open) {
   openActivityThread = open;
-  watchNotificationPermission(syncTaskNotifySettings);
   const status = $('#notifyStatus');
   $('#notificationOptions').addEventListener('toggle', event => {
     if (!event.currentTarget.hidden) status.textContent = '';
@@ -108,7 +104,7 @@ export function initTaskNotifications(open) {
         try { await Notification.requestPermission() } catch {}
         if (origin !== state) return syncTaskNotifySettings();
         input.checked = Notification.permission === 'granted';
-        if (!input.checked) status.textContent = nativeNotifications ? '未获得 Mac 通知权限。' : '未获得浏览器通知权限。';
+        if (!input.checked) status.textContent = '未获得系统通知权限。';
       }
       if (id === 'notifySound' && input.checked) void unlockSound().catch(audioError);
       try { agentStorage.setItem(key, String(input.checked)) }
@@ -274,7 +270,7 @@ function activitySettings(source) {
   return {
     banner:enabled(source, preferenceKeys.notifyBanner),
     sound:AudioEngine && enabled(source, preferenceKeys.notifySound),
-    system:(nativeNotifications || window.isSecureContext) && window.Notification?.permission === 'granted'
+    system:window.Notification?.permission === 'granted'
       && enabled(source, preferenceKeys.notifySystem)
   };
 }
