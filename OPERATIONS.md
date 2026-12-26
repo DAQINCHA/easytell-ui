@@ -38,6 +38,21 @@ env -u EASYTELL_LISTEN EASYTELL_HOST=127.0.0.2 EASYTELL_SETUP_HOST=127.0.0.2 nod
 - 团队首先读取共用 `team-access.json`，按其中的来源和名单授权。缺少共用文件时只认来源唯一的旧团队设置。旧登录来源失效、冲突或损坏时会关闭团队访问并提示，请保留原文件，核对同一时间点的配置和备份。单开时不显示停用入口，原来授予它的权限会在接回时恢复。如需撤权，请在停用前通过团队管理取消勾选。
 - 共用 `templates.json` 优先。首次保存共用模板前，服务从原有两侧的 `webui-library.json` 合并旧模板，即使其中一侧已停用。
 
+### 移除与接回
+
+只想停用时，修改启用名单即可。要验证代码能否独立运行，请在隔离环境完成以下步骤。
+
+1. 记下当前提交、启用名单、团队授权和数据位置。暂停写入并按下文备份。若要撤销最后一个团队入口，请关闭团队访问。
+2. 从同一提交用 `git archive` 导出到新的私有目录，排除要移除的专属文件。不要在正在使用的目录直接删文件。按当前版本核对下表，每次只排除一侧。
+3. 在副本的 `lib/agents/registry.js` 和 `public/agents/index.js` 取消对应的后端和界面登记。将 `EASYTELL_AGENT` 明确设为保留项。取消登记后仍填 `both` 会因缺少指定编号而停止启动。保留 `lib/agent-compatibility.js`、`lib/web-data.js` 和全部业务数据。
+4. 用 `npm run check` 检查副本。沿用隔离环境的端口、登录、网页数据、原生库和工作区，一次只运行一份。确认健康接口、实际收发及团队授权。已登记且启用但模块缺失时，仍有其他入口可用的服务会对缺失项返回 503。取消登记后，旧管理员接口返回 404，团队接口返回 403。团队网页可跳转到仍获授权的入口。
+5. 接回时先等任务、待审批和队列清空，再停掉隔离实例。换回同一提交的完整代码与登记，核对原编号、浏览器存储前缀和团队授权，按需恢复启用名单。使用最新数据续聊，核对期间新增的会话、附件、分组和偏好。避免用旧快照覆盖新记录。
+
+| 要移除的入口 | 导出时排除的专属文件及目录 |
+| --- | --- |
+| Codex | `lib/agents/codex.js`、`lib/agents/codex/`，`lib/` 下的 `live-session-service.js`、`profile-service.js`、`sidebar-projects.js`、`side-chat.js`、`thread-titles.js`、`usage.js`、`review-service.js`、`review-state.js`，以及 `public/agents/codex/`、`public/codex-icons.js`、`public/codex-surfaces.js`、`public/js/review.js`、`public/js/side-chat.js` |
+| Pi | `lib/agents/pi.js`、`lib/agents/pi-*.js`、`lib/upload-management.js`、`public/agents/pi/`、`public/js/uploads.js` |
+
 ## 权限核对
 
 | 检查项 | 预期结果 |
@@ -79,7 +94,7 @@ npm run backup -- create "$BACKUP_PARENT"
 npm run backup -- verify "$SNAPSHOT"
 ```
 
-`BACKUP_PARENT` 是项目外已有的私有目录。将 `SNAPSHOT` 设为创建命令输出的新备份目录。每次都会新建一个带时间的目录，逐文件校验后才写入 `manifest.json`。清单记录文件名、大小、SHA-256 和可取得的 Git 提交。没有完整清单或校验失败时不要使用。备份内容未加密，可能包含私密会话、模板和附件。文件名检查无法识别正文中的敏感信息。
+`BACKUP_PARENT` 是项目外已有的私有目录。将 `SNAPSHOT` 设为创建命令输出的新备份目录。每次都会新建一个带时间的目录，逐文件校验后才写入 `manifest.json`。清单记录文件名、大小、SHA-256 和可取得的 Git 提交。导出副本没有 Git 元数据时，另行记录来源提交和对应的备份目录。没有完整清单或校验失败时不要使用。备份内容未加密，可能包含私密会话、模板和附件。文件名检查无法识别正文中的敏感信息。
 
 ### 恢复到新目录
 
@@ -93,7 +108,7 @@ npm run backup -- restore "$SNAPSHOT" "$NEW_DATA_DIR"
 
 ## 更新和版本回退
 
-1. 更新前用 `git status -sb` 和 `git rev-parse HEAD` 记录状态和提交号。未提交的改动不在 Git 提交中。保留可用的旧代码和同一时间点的数据备份。没有远程仓库时，可在独立的私有存储中新选一个未占用的文件名，用 `git bundle create "$CODE_BUNDLE" main` 保存 main 的提交历史，随后用 `git bundle verify "$CODE_BUNDLE"` 检查。这个文件不含被忽略的本机服务配置或运行数据。
+1. 更新前用 `git status -sb` 和 `git rev-parse HEAD` 记录状态和提交号。未提交的改动不在 Git 提交中。保留可用的旧代码和同一时间点的数据备份。没有远程仓库时，可在独立的私有存储中新选一个未占用的文件名，用 `git bundle create "$CODE_BUNDLE" HEAD` 保存当前提交及其历史，随后用 `git bundle verify "$CODE_BUNDLE"` 检查。这个文件不含被忽略的本机服务配置或运行数据。
 2. 回退时先暂停写入，记录故障版本和新增数据。可用 `git worktree add --detach "$RECOVERY_DIR" "$GOOD_COMMIT"` 在新位置取出已知可用的提交。不要覆盖正在运行的目录。服务端会引用部分网页模块，必须整套使用同一版本的代码。
 3. 在新目录运行 `npm run check`。若旧版本没有备份工具，用创建备份的版本先恢复到单独的数据目录。旧版本无法识别新权限或索引格式时，不要把它直接指向当前数据。先演练上面的权限与历史检查。
 4. 验收通过后再安排切换。核对用户服务的实际工作目录、启动条件、环境变量及端口。只改前端通常刷新即可，服务端变更需要重启。若切换失败，停止新实例，恢复切换前的代码和对应数据位置。避免同时运行两套写入同一数据的实例。

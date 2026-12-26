@@ -143,10 +143,12 @@ node server.js
 
 [server.js](server.js) 根据每个请求的 `agent` 参数选择后端，各标签页可以同时使用不同的 Agent。[public/](public/) 是共用前端。[lib/application.js](lib/application.js) 处理登录、团队权限、文件和会话接口。Codex 通过一个 App Server 管理多条对话，Pi 按活跃会话启动进程，空闲后自动回收。
 
-1. 参照 [Codex](lib/agents/codex.js) 或 [Pi](lib/agents/pi.js) 编写适配器，声明唯一的 `id`、显示名 `name`、功能清单 `capabilities` 和创建函数 `create`，在 [registry.js](lib/agents/registry.js) 登记。顺序决定默认入口，新 Agent 需要管理员单独授权给团队。
+1. 参照 [Codex](lib/agents/codex.js) 或 [Pi](lib/agents/pi.js) 编写适配器，声明唯一的 `id`、显示名 `name`、功能清单 `capabilities` 和创建函数 `create`，在 [registry.js](lib/agents/registry.js) 登记。默认打开启用名单中首个可用的入口。新 Agent 需要管理员单独授权给团队。
 2. 提供 `status`、`connect`、`close`、`request`、`sendRaw`。用 `onStatus` 报告连接变化，断开时用 `onDisconnect` 暂停队列。`request(method, params, team)` 要区分个人和团队，处理模型、会话、历史翻页、发送和停止。
 3. 用 `onMessage` 上报事件。保持会话、轮次和消息 ID 稳定，确认请求带上 `id` 并通过 `sendRaw` 回答。可选的 `live` 提供实时快照，`group` 负责项目分组。
-4. 只声明已经实现的能力。对照 [消息协议](lib/agent-protocol.js) 和 [网页调用权限](lib/server-security.js) 核对接口，运行 `npm run check` 检查语法。
+4. 只声明已经实现的能力。已有能力沿用[网页功能登记](public/agents/index.js)，新增专属界面在对应目录实现并按功能登记。浏览器存储前缀不得重复，接回时沿用原编号和前缀。
+5. 按[网页数据收录规则](lib/web-data.js)声明需要备份的资料。移除代码时仍保留数据目录、归属索引和收录规则，操作步骤见[移除与接回](OPERATIONS.md#移除与接回)。
+6. 对照 [消息协议](lib/agent-protocol.js) 和 [网页调用权限](lib/server-security.js) 核对接口，运行 `npm run check` 检查语法。
 
 </details>
 
