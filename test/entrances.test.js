@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { Readable } from "node:stream";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { gunzipSync } from "node:zlib";
@@ -135,10 +136,10 @@ test("各入口登录页和主页面分开，静态资源内容、压缩、版�
   }
   const teamCookie = passwordSessionCookie(createPasswordSession("team-only").token,{team:true,agent:"shared"});
   for (const app of apps) {
-    async function get(path,headers = {},team = false) {
-      const req = {method:"GET",team,agent:team ? "shared" : "admin",headers:{host:"127.0.0.1",...headers},
-        socket:{remoteAddress:"127.0.0.1"}};
-      const res = {writeHead(status,headers) { Object.assign(this,{status,headers}); }, end(body) { this.body=body; }};
+    async function get(path,headers = {},team = false,chunks = null) {
+      const req = Object.assign(Readable.from(chunks || []),{method:chunks ? "POST" : "GET",team,agent:team ? "shared" : "admin",
+        headers:{host:"127.0.0.1",...headers},socket:{remoteAddress:"127.0.0.1"}});
+      const res = {writeHead(status,headers) { Object.assign(this,{status,headers}); return this; }, end(body) { this.body=body; }};
       await app.handleHttp(req,res,new URL(path,"http://127.0.0.1"));
       return res;
     }
@@ -170,6 +171,27 @@ test("各入口登录页和主页面分开，静态资源内容、压缩、版�
       assert.equal((await get(path,conditional)).status,304);
       assert.equal((await get(path,{"if-none-match":response.headers.etag,"accept-encoding":encoding==="gzip" ? "identity" : "gzip"})).status,200);
       requests.push([path,headers],[path,conditional]);
+    }
+    if (!measure && app===apps[0]) {
+      const auth = "/api/auth/login";
+      const data = Buffer.from(JSON.stringify({password:"test-only",text:"三字节"}));
+      const upload = "/api/files/upload?name=test.bin";
+      const binary = {"content-type":"application/octet-stream"};
+      for (let i=0; i<=data.length; i++) {
+        const chunks = [data.subarray(0,i),data.subarray(i)];
+        assert.equal((await get(auth,{},false,chunks)).status,200);
+        if (i % 5) continue;
+        const response = await get(upload,binary,false,chunks);
+        assert.equal(response.status,201);
+        const {path} = JSON.parse(response.body);
+        assert.ok(path.startsWith(join(root,app.entrance.id,"uploads")+"/"));
+        assert.deepEqual(readFileSync(path),data);
+      }
+      assert.equal((await get(upload,{...binary,"content-length":26214401},false,[])).status,413);
+      assert.equal((await get(auth,{},false,[Buffer.alloc(4096,32),data])).status,401);
+      assert.equal((await get(auth,{cookie:teamCookie},false,[Buffer.from("{}")])).status,401);
+      assert.equal((await get(auth,{origin:"https://example.org"},false,[data])).status,401);
+      for (const path of ["/app/","/.private","/missing","/%00","/app/%5Clogin.js"]) assert.equal((await get(path)).status,404);
     }
     if (measure && app===apps[0]) {
       const count = 5000, start = performance.now();
