@@ -7,9 +7,10 @@ import {
 } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
-import { engines } from "../lib/agents/registry.js";
+import { isDeepStrictEqual } from "node:util";
 import { inside, privatePath } from "../lib/folder-service.js";
-import { createTeamAccess } from "../lib/team-access.js";
+import { backupTeamSettings } from "../lib/team-access.js";
+import { copyTypes, webData, nativeSessionRoots } from "../lib/web-data.js";
 import { setting } from "../lib/environment.js";
 
 const project = resolve(import.meta.dirname, "..");
@@ -25,46 +26,38 @@ function requireSafe(condition, message) {
 // 只收录应用认识的数据，保留未开放工作区的会话归属。拒绝跟随符号链接。
 function inventory(root, snapshot = false) {
   const rows = [];
-  function visit(dir) {
+  const base = realpathSync(root);
+  const excluded = snapshot ? [] : nativeSessionRoots();
+  function visit(dir, rules) {
+    requireSafe(!excluded.some(path => inside(join(base, dir), path)), "网页数据与原生会话库重叠，请分开存放。");
     for (const entry of readdirSync(join(root, dir), {withFileTypes:true})) {
       const name = dir ? dir + "/" + entry.name : entry.name;
       requireSafe(!entry.isSymbolicLink(), "数据目录中有符号链接，已停止。");
-      const required = /\/(uploads|workspaces|sessions|index)(\/|$)/.test(dir);
+      const rule = typeof rules === "function" ? rules(entry.name) :
+        Object.hasOwn(rules, entry.name) && rules[entry.name];
+      requireSafe(rule, `发现未声明的网页数据，请检查 ${dir || "数据根目录"} 下的收录范围。`);
       if (entry.isDirectory()) {
-        if (/^(codex|pi)(\/team(\/workspaces(\/[a-f0-9]{64})?)?)?$/.test(name) ||
-            /^(codex|pi)\/(team\/workspaces\/[a-f0-9]{64}\/)?uploads(\/attachment-[a-z0-9]{6})?$/i.test(name) ||
-            /^pi\/(index|sessions)$/.test(name)) visit(name);
-        else requireSafe(!snapshot && !required, "数据中有无法识别的目录，请检查备份范围。");
+        requireSafe(typeof rule !== "string", "网页数据文件被替换为目录，已停止。");
+        visit(name, rule);
         continue;
       }
-      const upload = /^(codex|pi)\/(team\/workspaces\/[a-f0-9]{64}\/)?uploads\/attachment-[a-z0-9]{6}\/[^/]+$/i.test(name);
-      const teamSettings = name === "team-access.json";
-      const business = upload || name === "templates.json" ||
-        /^(codex|pi)\/(team\/workspaces\/[a-f0-9]{64}\/)?webui-(library|import)\.json$/.test(name) ||
-        /^pi\/(index\/[^/]+\.json|sessions\/[^/]+\.jsonl)$/.test(name);
+      requireSafe(entry.isFile() && typeof rule === "string", "发现无效的数据文件。");
+      if (rule === "credential") {
+        requireSafe(!snapshot, "备份中不应包含登录凭据。");
+        continue;
+      }
       // 原始团队设置仅参与变更检测，绝不直接复制。
-      if (!business && !teamSettings && !/^(codex|pi)\/team-access\.json$/.test(name)) {
-        requireSafe(!snapshot && !required, "发现未识别的备份文件或附件。");
-        continue;
-      }
+      const business = Object.hasOwn(copyTypes, rule);
+      requireSafe(business || rule === "team" || (!snapshot && rule === "legacyTeam"), "备份中有不允许收录的数据。");
       if (business) requireSafe(!privatePath(entry.name) && !/^(auth\.json|login\.json|team-access\.json|.*\.(cer|der))$/i.test(entry.name),
         "备份范围内出现受保护的文件名，已停止。");
-      requireSafe(entry.isFile() && (!snapshot || business || teamSettings), "发现无效的数据文件。");
       const stat = lstatSync(join(root, name));
-      rows.push({name, size:stat.size, stamp:[stat.ino, stat.ctimeMs, stat.mtimeMs], copy:business || snapshot});
+      requireSafe(stat.isFile() && stat.nlink === 1, "不支持链接到其他位置的数据文件。");
+      rows.push({name, type:rule, size:stat.size, stamp:[stat.ino, stat.ctimeMs, stat.mtimeMs], copy:business || snapshot});
     }
   }
-  visit("");
+  visit("", webData);
   return rows.sort(byName);
-}
-
-// 复用服务的旧版工作区合并规则，输出时只取授权名单和目录，不保存口令或登录状态。
-function closedTeamSettings() {
-  const team = createTeamAccess({root:source, enabled:engines, listeners:[]}).status();
-  const allowed = team.agents.filter(a => a.allowed).map(a => a.id);
-  requireSafe(allowed.length, "无法识别原有团队授权。");
-  const workspaces = team.workspaces.map(({id, name, path}) => ({id, name, path}));
-  return JSON.stringify({revision:0, enabled:false, allowed, workspaces, defaultId:team.defaultId}) + "\n";
 }
 
 async function collect(root, rows, destination) {
@@ -91,7 +84,9 @@ async function verify(root, expected) {
   const files = await collect(root, inventory(root, true));
   requireSafe(JSON.stringify(files) === JSON.stringify(expected), "备份文件清单或内容校验不一致。");
   const team = JSON.parse(readFileSync(join(root, "team-access.json"), "utf8"));
-  requireSafe(team.enabled === false && !team.password && !team.loginSource && !team.session, "备份中的团队设置无效。");
+  // 早期备份在没有默认工作区时可能未写入 defaultId。其余字段必须严格符合关闭后的结构。
+  requireSafe(team?.enabled === false && isDeepStrictEqual({defaultId:"", ...team}, backupTeamSettings(root)),
+    "备份中的团队设置无效。");
   return files;
 }
 
@@ -105,14 +100,19 @@ function destinationParent(dir) {
 async function main([action, dir, target, ...extra]) {
   if (action === "plan" && !dir) {
     const rows = inventory(source).filter(row => row.copy);
+    backupTeamSettings(source);
     console.log(`可复制 ${rows.length} 个业务文件，共 ${rows.reduce((n,r) => n + r.size, 0)} 字节。另生成关闭访问的团队设置。不含原生 CLI 库和登录凭据。`);
+    for (const [type, label] of Object.entries(copyTypes)) {
+      const count = rows.filter(row => row.type === type).length;
+      if (count) console.log(`${label} ${count} 个文件`);
+    }
     return;
   }
   if (action === "create" && dir && !target) {
     const parent = destinationParent(dir);
     const before = inventory(source);
     requireSafe(before.length, "未发现 EasyTell UI 数据，请核对 EASYTELL_DATA_DIR。");
-    const settings = closedTeamSettings();
+    const settings = JSON.stringify(backupTeamSettings(source)) + "\n";
     let commit = null;
     try { commit = execFileSync("git", ["rev-parse", "HEAD"], {cwd:project, encoding:"utf8", stdio:["ignore","pipe","ignore"]}).trim(); } catch {}
     const created = new Date().toISOString();

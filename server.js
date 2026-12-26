@@ -10,7 +10,7 @@ import { createTemplateStore } from "./lib/library.js";
 import { networkListeners } from "./lib/server-security.js";
 import { setting } from "./lib/environment.js";
 
-const enabled = selectEngines(setting("AGENT") || "both");
+const enabled = selectEngines(setting("AGENT") ?? "both");
 const primary = enabled[0].id.toUpperCase();
 const port = Number(setting("PORT") || process.env.PORT || setting(primary + "_PORT") || 8899);
 const teamPort = Number(setting("TEAM_PORT") || legacyTeamPort(enabled) || (enabled.length === 1 ? port + 1 : 8900));
@@ -25,8 +25,7 @@ const failures = new Map();
 const activityFeed = enabled.length > 1 ? createActivityFeed() : null;
 // 不允许从另一个 Agent 的普通文件接口绕过生成图的会话归属检查。
 const protectedRoots = () => [...reservedRoots(), ...[...apps.values()].flatMap(app => app.protectedRoots())];
-// 登录来源由配置顺序决定，不能因某个模块故障而借用另一个入口的身份。
-const admin = createAdminLogin(root, enabled);
+const admin = createAdminLogin(root);
 const teamAccess = createTeamAccess({root, enabled, admin, teamPort, listeners, listen:() => listen(teamPort, true)});
 const templates = createTemplateStore(root);
 const entrances = [];

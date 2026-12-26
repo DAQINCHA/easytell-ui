@@ -24,7 +24,7 @@
 node server.js
 ```
 
-在本机浏览器打开 [http://127.0.0.1:8899/](http://127.0.0.1:8899/)。默认启用所有已接入的 Agent，仅限本机访问。直接打开这个管理员地址无需密码。
+在本机浏览器打开 [http://127.0.0.1:8899/](http://127.0.0.1:8899/)。默认启用 Codex 和 Pi，仅限本机访问。直接打开这个管理员地址无需密码。
 
 - **只用一个 Agent** 时，把启动命令换成 `EASYTELL_AGENT=codex node server.js` 或 `EASYTELL_AGENT=pi node server.js`。
 - **用手机或其他电脑访问** 时，先按[运行维护指南](OPERATIONS.md#在新机器上安装)设置管理员密码，再开放局域网或 Tailscale 地址。普通 HTTP 本身不加密传输。
@@ -114,11 +114,11 @@ node server.js
 <details>
 <summary>启动选项和环境变量</summary>
 
-已有配置可继续使用 `BATON_` 前缀。同一项同时设置时，优先使用 `EASYTELL_`。
+已有配置可继续使用 `BATON_` 前缀。同一项同时设置时，优先使用 `EASYTELL_`。启用名单中的空项、重复项和未知编号会阻止启动。调整顺序前请核对端口。切换启用组合不会授予团队新权限，也不会清除已停用入口的团队授权。
 
 | 变量 | 用途 |
 | --- | --- |
-| `EASYTELL_AGENT` | 默认 `both`，也可以只启用 `codex` 或 `pi` |
+| `EASYTELL_AGENT` | 默认 `both` 固定启用 Codex 和 Pi。单开填 `codex` 或 `pi`。多项用逗号分隔，例如 `pi,codex` 优先打开 Pi。新增入口需明确列出 |
 | `EASYTELL_PORT`、`EASYTELL_TEAM_PORT` | 管理员和团队入口端口。默认分别为 `8899` 和 `8900`，单个 Agent 的团队端口默认是管理员端口加一 |
 | `EASYTELL_HOST` | 单个监听地址，默认 `127.0.0.1` |
 | `EASYTELL_LISTEN` | 优先于 `EASYTELL_HOST`。保留本机入口，另填服务器 IPv4 地址和允许来源的网段前缀，如 `192.168.1.20/24`。多项用逗号分隔 |

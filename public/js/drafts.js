@@ -68,7 +68,7 @@ document.addEventListener('visibilitychange', () => {
 function validMention(item) {
   if (item?.source === 'attachment') {
     if (!item.title || item.title !== uploadName(item.path) || item.preview || item.controller) return false;
-    if (!config.team) return true;
+    if (!config.uploadsDir) return !config.team;
     const path = workspaceUploadPath(item.path).replaceAll('\\', '/');
     return path.split('/').slice(0, -2).join('/') === config.uploadsDir?.replaceAll('\\', '/');
   }
