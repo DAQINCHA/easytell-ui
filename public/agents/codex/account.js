@@ -1,6 +1,5 @@
 import { usageSlot } from "../../js/agent.js";
 import { agentFetch, apiPath } from "../../js/access.js";
-import { accountPlanLabel } from "../../i18n.js";
 import { createLatestRequestGate } from "../../ui-core.js";
 import { rpc } from "../../js/bridge.js";
 import { $, state, toast } from "../../js/context.js";
@@ -9,6 +8,21 @@ import { loadAccountUsage, visibleUsageDetails } from "../../js/settings.js";
 
 const accountRequestGate = createLatestRequestGate();
 const accountUsageRequestGate = createLatestRequestGate();
+
+// 与 Codex 的订阅档位名称一致，按账号返回的套餐标识显示。
+const planLabels = new Map([
+  ["free", "Free"], ["go", "Go"], ["plus", "Plus"],
+  ["prolite", "Pro 100"], ["pro", "Pro 200"], ["promax", "Pro 500"],
+  ["team", "Business"], ["self_serve_business_usage_based", "Business"],
+  ["self_serve_business_prolite", "Business Premium"],
+  ["business", "Enterprise"], ["enterprise", "Enterprise"], ["ent26", "Enterprise"],
+  ["edu", "Edu"], ["edu_plus", "Edu Plus"], ["edu_pro", "Edu Pro"],
+]);
+
+function accountPlanLabel(planType) {
+  const label = planLabels.get(planType?.toLowerCase());
+  return label ? `ChatGPT ${label}` : "ChatGPT 账号";
+}
 
 export function mount(signal) {
   $('#accountButton').addEventListener('click', () => toggleAccountMenu(), {signal});

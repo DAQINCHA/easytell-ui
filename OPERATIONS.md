@@ -43,16 +43,18 @@ env -u EASYTELL_LISTEN EASYTELL_HOST=127.0.0.2 EASYTELL_SETUP_HOST=127.0.0.2 nod
 只想停用时，修改启用名单即可。要验证代码能否独立运行，请在隔离环境完成以下步骤。
 
 1. 记下当前提交、启用名单、团队授权和数据位置。暂停写入并按下文备份。若要撤销最后一个团队入口，请关闭团队访问。
-2. 从同一提交用 `git archive` 导出到新的私有目录，排除要移除的专属文件。不要在正在使用的目录直接删文件。按当前版本核对下表，每次只排除一侧。
+2. 从同一提交用 `git archive` 导出到新的私有目录，按下表排除一侧的专属目录。旧网页入口只做转发，导出时一并排除指向已移除目录的入口，避免旧链接失效后仍能加载半套代码。不要在正在使用的目录直接删文件。
 3. 在副本的 `lib/agents/registry.js` 取消对应的后端登记。Codex 和 Pi 还需取消 `public/agents/index.js` 中对应的界面登记。将 `EASYTELL_AGENT` 明确设为保留项。`both` 要求同时登记 Codex 和 Pi。保留 `lib/agent-compatibility.js`、`lib/web-data.js` 和全部业务数据。
 4. 用 `npm run check` 检查副本。沿用隔离环境的端口、登录、网页数据、原生库和工作区，一次只运行一份。确认健康接口、实际收发及团队授权。已登记且启用但模块缺失时，仍有其他入口可用的服务会对缺失项返回 503。取消登记后，旧管理员接口返回 404，团队接口返回 403。团队网页可跳转到仍获授权的入口。
 5. 接回时先等任务、待审批和队列清空，再停掉隔离实例。换回同一提交的完整代码与登记，核对原编号、浏览器存储前缀和团队授权，按需恢复启用名单。使用最新数据续聊，核对期间新增的会话、附件、分组和偏好。避免用旧快照覆盖新记录。
 
-| 要移除的入口 | 导出时排除的专属文件及目录 |
-| --- | --- |
-| Codex | `lib/agents/codex.js`、`lib/agents/codex/`，`lib/` 下的 `live-session-service.js`、`profile-service.js`、`sidebar-projects.js`、`side-chat.js`、`thread-titles.js`、`usage.js`、`review-service.js`、`review-state.js`，以及 `public/agents/codex/`、`public/codex-icons.js`、`public/codex-surfaces.js`、`public/js/review.js`、`public/js/side-chat.js` |
-| Pi | `lib/agents/pi.js`、`lib/agents/pi-*.js`、`lib/upload-management.js`、`public/agents/pi/`、`public/js/uploads.js` |
-| Antigravity | `lib/agents/agy.js`、`lib/agents/agy-events.js` |
+| 入口 | 后端目录 | 前端目录 | 指向该目录的旧网页入口 |
+| --- | --- | --- | --- |
+| Codex | `lib/agents/codex/` | `public/agents/codex/` | `public/codex-surfaces.js`、`public/js/review.js`、`public/js/side-chat.js` |
+| Pi | `lib/agents/pi/` | `public/agents/pi/` | `public/js/uploads.js` |
+| Antigravity | `lib/agents/agy/` | 无 | 无 |
+
+`public/codex-icons.js` 只转发公共图标 `public/icons.js`，可独立保留。新功能按 [Agent 目录约定](AGENTS.md) 放置。
 
 ## 权限核对
 
