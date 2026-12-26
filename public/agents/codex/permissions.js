@@ -1,7 +1,7 @@
 import { agentStorage, tabSelection } from "../../app/connection/access.js";
 import { icon, iconSvg } from "../../app/ui/icons.js";
 import { createLatestRequestGate } from "../../app/ui/core.js";
-import { $, escapeHtml, state, toast } from "../../app/ui/context.js";
+import { $, createButton, escapeHtml, state, toast } from "../../app/ui/context.js";
 import { rpc } from "../../app/connection/bridge.js";
 import { closeModelMenu } from "../../app/composer/models.js";
 
@@ -175,9 +175,7 @@ function renderPermissionMenu() {
   for (const mode of modes) {
     const option = permissionModeDefinition(mode);
     if (!option) continue;
-    const checked = mode === state.permissionMode, button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'permission-option';
+    const checked = mode === state.permissionMode, button = createButton('permission-option');
     button.dataset.permissionMode = mode;
     button.role = 'menuitemradio';
     button.disabled = option.allowed === false;

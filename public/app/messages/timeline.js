@@ -19,13 +19,12 @@ import {
   joinActivityText,
   updateActivitySummary
 } from "./activity.js";
-import { $, scrollBottom, state } from "../ui/context.js";
+import { $, element, scrollBottom, state } from "../ui/context.js";
 
 function ensureTurnTimeline(turnId, root = $('#conversation')) {
   let turn = state.turns.get(turnId);
   if (turn?.isConnected) return turn;
-  turn = document.createElement('article');
-  turn.className = 'turn assistant-turn native-turn-timeline';
+  turn = element('article', 'turn assistant-turn native-turn-timeline');
   turn.dataset.turnId = turnId;
   turn.innerHTML = '<div class="assistant-body"><div class="turn-event-stream"></div></div><div class="worked-for-divider" data-worked-for-divider hidden><span>处理过程</span><div></div></div><div class="turn-final-slot"></div>';
   root.append(turn);
@@ -311,8 +310,7 @@ function upsertItem(item, turnId, root = $('#conversation'), changed = null, ste
   if (!el && item.type === 'agentMessage') el = claimEquivalentAgentMessage(item, turnId);
   if (!el) {
     if (item.type === 'userMessage') {
-      el = document.createElement('article');
-      el.className = 'turn user-turn';
+      el = element('article', 'turn user-turn');
       if (String(item.id).startsWith('local-')) el.dataset.optimisticUser = 'true';
       el.append(createUserMessage());
       placeUserMessage(el, turnId, root, steering)
@@ -323,8 +321,7 @@ function upsertItem(item, turnId, root = $('#conversation'), changed = null, ste
     }
     else if (item.type === 'imageGeneration') {
       const timeline = ensureTurnTimeline(turnId, root);
-      el = document.createElement('div');
-      el.className = 'assistant-generated-image';
+      el = element('div', 'assistant-generated-image');
       timeline.querySelector('.turn-event-stream').append(el)
     }
     else if ([

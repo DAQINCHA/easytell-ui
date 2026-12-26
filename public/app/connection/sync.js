@@ -4,7 +4,7 @@ import { createLatestRequestGate, threadIndex } from "../ui/core.js";
 import { rpc } from "./bridge.js";
 import { syncAttachmentUploadControls } from "../composer/input.js";
 import { scheduleDraftSave } from "../composer/drafts.js";
-import { $, hasComposerInput, scrollBottom, state, toast } from "../ui/context.js";
+import { $, element, hasComposerInput, scrollBottom, state, toast } from "../ui/context.js";
 import { finishConversationRead, historyPage, nearConversationBottom, restoreRecentTurns, subscribeToLoadedThread } from "../threads/history.js";
 import { updateContextUsage } from "../composer/models.js";
 import { currentSidebarProjectKey, renderThreads, renderThreadTitle, restoreSidebarPosition, sidebarProjectKey, threadContentReady, titleOf } from "../threads/list.js";
@@ -175,8 +175,7 @@ function syncTurnWorkingIndicator() {
   if (previousTurn && !previousTurn.querySelector('.turn-event-stream > *, .turn-final-slot > *')) previousTurn.remove();
   if (!turnId) return;
   const turn = ensureTurnTimeline(turnId, root);
-  const indicator = document.createElement('div');
-  indicator.className = 'turn-working';
+  const indicator = element('div', 'turn-working');
   indicator.setAttribute('role', 'status');
   indicator.innerHTML = '<span class="turn-working-spinner" aria-hidden="true"></span><span>正在处理</span>';
   turn.append(indicator);

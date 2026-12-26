@@ -1,5 +1,5 @@
 import { icon as uiIcon } from "../../app/ui/icons.js";
-import { $, escapeHtml, state } from "../../app/ui/context.js";
+import { $, createButton, escapeHtml, state } from "../../app/ui/context.js";
 import { openThread } from "../../app/threads/history.js";
 
 export const stylesheet = new URL("./subagents.css", import.meta.url).href;
@@ -42,9 +42,7 @@ export function renderSideTasks() {
   if (!list) return;
   list.innerHTML = '';
   for (const task of state.sideTasks.values()) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'side-task-card';
+    const button = createButton('side-task-card');
     button.dataset.threadId = task.threadId;
     const status = task.status || 'running';
     const statusLabel = {

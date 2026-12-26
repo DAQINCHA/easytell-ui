@@ -1,7 +1,7 @@
 import { agentMessageText } from "../../shared/agent-messages.js";
 import { renderFileMarkdown } from "../messages/rendering.js";
 import { userInputSummary } from "../media/attachments.js";
-import { $, formatAge, state, toast } from "../ui/context.js";
+import { $, element, formatAge, state, toast } from "../ui/context.js";
 import { rpc } from "../connection/bridge.js";
 import { historyPage, openThread } from "./history.js";
 import { setSidebarSearchOpen } from "../ui/panels.js";
@@ -10,8 +10,7 @@ import { revealMatch } from "./search.js";
 import { shortPath, titleOf } from "./list.js";
 
 function archivePage(label) {
-  const page = document.createElement('section');
-  page.className = 'archive-page';
+  const page = element('section', 'archive-page');
   page.setAttribute('aria-label', label);
   page.tabIndex = 0;
   page.innerHTML = '<button type="button" class="archive-more" aria-live="polite"></button>';
@@ -113,8 +112,7 @@ function loadArchives(list, preview) {
       if (!list.isConnected || !$('#archiveDialog').open) return;
       if (cursor && cursor === result.nextCursor) throw new Error('归档页无效');
       for (const thread of result.data) {
-        const row = document.createElement('div');
-        row.className = 'archive-row';
+        const row = element('div', 'archive-row');
         row.innerHTML = '<button type="button"><span></span><small></small></button><button type="button"></button>';
         const open = row.firstElementChild, title = titleOf(thread);
         const path = thread.projectless ? '无项目' : shortPath(thread.cwd || '');

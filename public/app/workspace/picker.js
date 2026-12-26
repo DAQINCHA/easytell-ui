@@ -2,7 +2,7 @@ import { agentFetch, agentKey, agentStorage, tabSelection } from "../connection/
 import { resolveComposerPlaceholder } from "../ui/core.js";
 import { icon as uiIcon } from "../ui/icons.js";
 import { beginPending } from "../ui/motion.js";
-import { $, escapeHtml, state } from "../ui/context.js";
+import { $, createButton, escapeHtml, state } from "../ui/context.js";
 import { loadPermissionProfiles } from "../composer/models.js";
 import { renderSideFiles, setSidebarOpen } from "../ui/panels.js";
 import { folderOptions, setTeamWorkspaceMenuOpen, syncGroupControl } from "./team-groups.js";
@@ -44,14 +44,12 @@ function renderFavorites() {
   }
   for (const path of favorites) {
     const item = document.createElement('span');
-    const open = document.createElement('button');
-    open.type = 'button';
+    const open = createButton();
     open.title = path;
     const name = folderName(path);
     open.textContent = duplicates.has(name) ? shortPath(path) : name;
     open.onclick = () => loadFolders(path);
-    const remove = document.createElement('button');
-    remove.type = 'button';
+    const remove = createButton();
     remove.title = '取消收藏 ' + path;
     remove.setAttribute('aria-label', remove.title);
     remove.innerHTML = uiIcon('x');
@@ -139,9 +137,7 @@ async function loadFolders(path = folderBrowse.path) {
     if (data.path === mounts.value) mounts.setAttribute('aria-current', 'location');
     list.replaceChildren();
     for (const folder of data.folders) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'folder-item';
+      const b = createButton('folder-item');
       b.innerHTML = `${uiIcon('folderOpen')}<span>${escapeHtml(folder.name)}</span>`;
       b.onclick = () => {
         if (folderBrowse.selected === folder.path) return loadFolders(folder.path);
@@ -183,8 +179,7 @@ export function toggleWorkspaceMenu() {
   list.replaceChildren();
   if (state.config.team) folderOptions();
   for (const {name, cwd, current} of workspaces) {
-    const button = document.createElement('button');
-    button.type = 'button';
+    const button = createButton();
     button.role = 'menuitemradio';
     button.setAttribute('aria-checked', String(!!current));
     button.title = shortPath(cwd);

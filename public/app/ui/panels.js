@@ -1,10 +1,11 @@
+import { sizePanels } from "./core.js";
 import { features } from "../connection/features.js";
 import { agentFetch, agentStorage } from "../connection/access.js";
 import { browserSandboxFor, normalizeBrowserUrl } from "./browser-panel.js";
 import { icon as uiIcon } from "./icons.js";
 import { localDownloadUrl, renderFileMarkdown } from "../messages/rendering.js";
 import { beginPending, endPending } from "./motion.js";
-import { $, escapeHtml, state, toast } from "./context.js";
+import { $, element, escapeHtml, state, toast } from "./context.js";
 import { closeToolsMenu, toggleAccountMenu } from "./settings.js";
 import { setTeamWorkspaceMenuOpen } from "../workspace/team-groups.js";
 import { markThreadSeen, shortPath } from "../threads/list.js";
@@ -38,14 +39,7 @@ function syncPanelWidths() {
   const {left, right} = panelSizes;
   const root = document.documentElement;
   const drawer = root.classList.contains('mobile-device');
-  const dockedLeft = !drawer && !root.classList.contains('sidebar-collapsed');
-  const dockedRight = !overlayPanelsEnabled();
-  const room = innerWidth - 440; // 主对话区的最小宽度
-  const leftRoom = drawer ? innerWidth * .85 : room - (dockedRight ? right.min : 0);
-  left.max = Math.max(left.min, Math.min(480, Math.floor(leftRoom)));
-  left.width = Math.min(left.preferred, left.max);
-  right.max = Math.max(right.min, dockedRight ? room - (dockedLeft ? left.width : 0) : innerWidth - 48);
-  right.width = Math.min(right.preferred, right.max);
+  sizePanels(left, right, innerWidth, drawer, root.classList.contains('sidebar-collapsed'), overlayPanelsEnabled());
   root.style.setProperty('--left-panel-size', left.width + 'px');
   root.style.setProperty('--right-panel-size', right.width + 'px');
   for (const handle of panelResizers) {
@@ -264,8 +258,7 @@ let sideFilesRoot;
 let sideFilesController;
 
 function showFileTreeStatus(container, message, pending = false) {
-  const status = document.createElement('div');
-  status.className = 'files-tree-status'+(pending ? ' inline-pending' : '');
+  const status = element('div', 'files-tree-status'+(pending ? ' inline-pending' : ''));
   status.setAttribute('role', 'status');
   status.textContent = message;
   container.replaceChildren(status);
@@ -283,11 +276,9 @@ async function loadFileTreeLevel(container, root, path, signal) {
     const entries = document.createDocumentFragment();
     for (const folder of folders) {
       const directory = document.createElement('details');
-      const summary = document.createElement('summary');
-      summary.className = 'files-tree-row';
+      const summary = element('summary', 'files-tree-row');
       summary.innerHTML = `${uiIcon('chevronRight', 'files-tree-chevron')}${uiIcon('folderOpen')}<span>${escapeHtml(folder.name)}</span>`;
-      const children = document.createElement('div');
-      children.className = 'files-tree-children';
+      const children = element('div', 'files-tree-children');
       directory.append(summary, children);
       directory.ontoggle = async() => {
         if (!directory.open || directory.dataset.loaded || signal.aborted) return;
@@ -297,8 +288,7 @@ async function loadFileTreeLevel(container, root, path, signal) {
       entries.append(directory);
     }
     for (const file of files) {
-      const link = document.createElement('a');
-      link.className = 'files-tree-row files-tree-file';
+      const link = element('a', 'files-tree-row files-tree-file');
       link.href = localDownloadUrl(encodeURIComponent(file.path), root);
       link.download = file.name;
       link.innerHTML = `${uiIcon('file')}<span>${escapeHtml(file.name)}</span>`;
@@ -451,8 +441,7 @@ async function readFilePreview(response) {
 }
 
 function showFilePreviewText(container, text, lineStart, lineEnd) {
-  const pre = document.createElement('pre');
-  pre.className = 'file-preview-text';
+  const pre = element('pre', 'file-preview-text');
   container.replaceChildren(pre);
   const lines = lineStart ? text.split('\n') : null;
   if (!lines || lineStart > lines.length) {

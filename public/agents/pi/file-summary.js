@@ -1,5 +1,5 @@
 import { renderFileReference } from "../../app/messages/rendering.js";
-import { escapeHtml, state } from "../../app/ui/context.js";
+import { element, escapeHtml, state } from "../../app/ui/context.js";
 
 // Pi 只报告工具实际写过的路径。复用本地文件预览，不将其当成可撤销的补丁。
 const changedFiles = new WeakMap();
@@ -8,8 +8,7 @@ export function addWrittenFile(turn, item, cwd) {
   const relative = path.startsWith(cwd + '/') ? path.slice(cwd.length + 1) : path.replace(/^\.\//, '');
   let files = changedFiles.get(turn);
   if (!files) {
-    const details = document.createElement('details');
-    details.className = 'message-text';
+    const details = element('details', 'message-text');
     details.innerHTML = '<summary><small></small></summary><ul></ul>';
     turn.append(details);
     files = {paths:new Set(), label:details.querySelector('small'), list:details.querySelector('ul')};

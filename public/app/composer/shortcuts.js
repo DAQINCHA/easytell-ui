@@ -1,6 +1,6 @@
 import { setMobileSidebarOpen } from "../ui/panels.js";
 import { config } from "../connection/access.js";
-import { $, state } from "../ui/context.js";
+import { $, element, state } from "../ui/context.js";
 import { rpc } from "../connection/bridge.js";
 import { resizePrompt } from "../connection/sync.js";
 import { currentComposerCwd, selectSkill } from "./input.js";
@@ -41,8 +41,7 @@ function renderTemplates() {
     list.append(empty);
   }
   for (const item of state.library.templates) {
-    const row = document.createElement('div');
-    row.className = 'tool-row';
+    const row = element('div', 'tool-row');
     const use = document.createElement('button');
     use.textContent = item.title + (item.command ? '  /' + item.command : '');
     use.title = item.text;

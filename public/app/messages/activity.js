@@ -4,7 +4,7 @@ import { icon as uiIcon } from "../ui/icons.js";
 import { activityGroupSummary, summarizeActivity } from "./surfaces.js";
 import { renderAssistantMarkdown, renderItemImages } from "./rendering.js";
 import { revealScene } from "../ui/motion.js";
-import { escapeHtml, icons, state } from "../ui/context.js";
+import { element, escapeHtml, icons, state } from "../ui/context.js";
 import { shortPath } from "../threads/list.js";
 import { ensureTurnTimeline, imageCwd, syncWorkedForDivider, upsertItem } from "./timeline.js";
 
@@ -34,8 +34,7 @@ function setActivityGroupOpen(activity, open, persist = false) {
 }
 
 function createActivityGroup(stream, itemId, standalone = false) {
-  const activity = document.createElement('div');
-  activity.className = 'activity-group active';
+  const activity = element('div', 'activity-group active');
   activity.dataset.agentActivityGroup = '';
   activity.dataset.activityGroupAnchor = String(itemId || 'activity');
   if (standalone) activity.dataset.standalone = 'true';
@@ -194,12 +193,10 @@ function addActivity(item, activity, id = activityItemId(item)) {
   items.set(id, item);
   state.activityItems.set(turnId, items);
   if (!row) {
-    row = document.createElement('div');
-    row.className = 'activity-item entering';
+    row = element('div', 'activity-item entering');
     row.dataset.itemId = id;
     box.append(row);
-    const out = document.createElement('div');
-    out.className = 'activity-output';
+    const out = element('div', 'activity-output');
     box.append(out)
   }
   rows.set(item, row);

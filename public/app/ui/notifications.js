@@ -4,7 +4,7 @@ import { activityThread } from "../connection/agent-activity.js";
 import { icon as uiIcon } from "./icons.js";
 import { notificationThread, taskNotificationThread, waitingStates } from "../messages/surfaces.js";
 import { rpc } from "../connection/bridge.js";
-import { $, scrollBottom, state } from "./context.js";
+import { $, element, scrollBottom, state } from "./context.js";
 import { openThread } from "../threads/history.js";
 import { setMobileSidebarOpen, setSidePanelOpen } from "./panels.js";
 import { threadWorkspaceName, titleOf } from "../threads/list.js";
@@ -137,8 +137,7 @@ function visitThread(id) {
 function showBanner(thread, label, kind, pendingId, source, keep = false) {
   const title = thread.name || thread.preview ? titleOf(thread) : '新对话';
   const icon = waitingStates[kind]?.icon || (kind === 'failed' ? 'triangleAlert' : 'check');
-  const list = $('#taskBanners'), row = document.createElement('div');
-  row.className = 'task-banner';
+  const list = $('#taskBanners'), row = element('div', 'task-banner');
   row.dataset.state = kind;
   if (source) row.dataset.agent = source.id;
   if (pendingId) row.dataset.pendingId = pendingId;

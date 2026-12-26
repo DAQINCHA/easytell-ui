@@ -1,4 +1,4 @@
-import { $, state } from "../../app/ui/context.js";
+import { $, createButton, state } from "../../app/ui/context.js";
 import { rpc } from "../../app/connection/bridge.js";
 import { openThread } from "../../app/threads/history.js";
 import { resizePrompt } from "../../app/connection/sync.js";
@@ -26,8 +26,7 @@ export async function showBranches(dialog, tree, threadId, hasForks) {
     if (!current()) return;
     note.textContent = branches.length > 1 ? '选择一个版本继续，已有的回复都会保留。' : '当前只有一个版本。编辑或重新生成后，可以在这里切换。';
     for (const [index, branch] of branches.entries()) {
-      const button = document.createElement('button');
-      button.type = 'button';
+      const button = createButton();
       const label = document.createElement('strong'), text = document.createElement('span');
       label.textContent = ['版本 ' + (index + 1), branch.current && '当前', branch.question || '图片消息'].filter(Boolean).join(' · ');
       text.textContent = branch.answer || '（没有文字回复）';

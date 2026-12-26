@@ -10,7 +10,7 @@ import { requestWaitingState } from "../../shared/agent-messages.js";
 import { waitingStates } from "../messages/surfaces.js";
 import { sidebarThreadView } from "../ui/core.js";
 import { revealScene } from "../ui/motion.js";
-import { $, escapeHtml, formatAge, hasComposerInput, state, toast } from "../ui/context.js";
+import { $, createButton, element, escapeHtml, formatAge, hasComposerInput, state, toast } from "../ui/context.js";
 import { pendingApprovals, rpc } from "../connection/bridge.js";
 import { beginComposerDraft, canSwitchWithAttachments, closeComposerAutocomplete } from "../composer/input.js";
 import { deleteThreadDraft, hasThreadDraft } from "../composer/drafts.js";
@@ -372,9 +372,7 @@ function workspaceDirectory(group) {
 
 function workspaceActions(group, label) {
   function actionButton(action, icon, title) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'icon-button small workspace-action';
+    const button = createButton('icon-button small workspace-action');
     button.dataset.workspaceAction = action;
     button.title = title;
     button.setAttribute('aria-label', title + ' · ' + label);
@@ -415,8 +413,7 @@ function renderRemovedWorkspaces() {
   section.hidden = !removedWorkspaces.size;
   list.replaceChildren();
   for (const [key, label] of removedWorkspaces) {
-    const restore = document.createElement('button');
-    restore.type = 'button';
+    const restore = createButton();
     restore.title = label;
     restore.setAttribute('aria-label', '恢复工作区 ' + label);
     restore.innerHTML = `<span>${escapeHtml(label)}</span><span>恢复</span>`;
@@ -531,8 +528,7 @@ function syncGroupActivity({heading, activity}) {
     return;
   }
   if (!slot) {
-    slot = document.createElement('span');
-    slot.className = 'icon-slot group-status';
+    slot = element('span', 'icon-slot group-status');
     slot.setAttribute('aria-hidden', 'true');
     heading.append(slot);
   }
@@ -623,26 +619,20 @@ export function threadWorkspaceName(thread) {
 }
 
 function threadLabel(thread, pinned) {
-  const name = document.createElement('span');
-  name.className = 'thread-name';
-  name.textContent = titleOf(thread);
+  const name = element('span', 'thread-name', titleOf(thread));
   if (!pinned) return name;
 
   const projectless = sidebarProjectKey(thread) === '__tasks__';
-  const workspace = document.createElement('span');
-  workspace.className = 'thread-workspace';
+  const workspace = element('span', 'thread-workspace');
   workspace.innerHTML = uiIcon(projectless ? 'messageSquare' : 'folderOpen');
   workspace.append(threadWorkspaceName(thread));
-  const label = document.createElement('span');
-  label.className = 'pinned-thread-label';
+  const label = element('span', 'pinned-thread-label');
   label.append(name, workspace);
   return label;
 }
 
 function sessionOptionsButton(thread) {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'session-options';
+  const button = createButton('session-options');
   button.title = '会话选项';
   button.setAttribute('aria-label', button.title + ' · ' + titleOf(thread));
   button.setAttribute('aria-haspopup', 'dialog');
@@ -710,22 +700,19 @@ export function listWorkspaces() {
 }
 
 function sidebarThreadRow(thread, pinned, kind) {
-  const row = document.createElement('div');
-  row.className = 'thread-item'+(state.active?.id === thread.id ? ' active' : '');
+  const row = element('div', 'thread-item'+(state.active?.id === thread.id ? ' active' : ''));
   if (state.active?.id === thread.id) row.setAttribute('aria-current', 'true');
   row.dataset.id = thread.id;
   if (state.config.team) row.classList.add('team-draggable');
   row.title = [titleOf(thread), shortPath(thread.cwd)].filter(Boolean).join(' — ');
   row.setAttribute('role', 'button');
   row.tabIndex = 0;
-  const meta = document.createElement('span');
-  meta.className = 'thread-meta';
+  const meta = element('span', 'thread-meta');
   const time = document.createElement('time');
   time.textContent = formatAge(modifiedAt(thread));
   meta.append(time);
   const options = sessionOptionsButton(thread);
-  const status = document.createElement('span');
-  status.className = 'thread-status';
+  const status = element('span', 'thread-status');
   status.setAttribute('aria-hidden', 'true');
   row.append(status, threadLabel(thread, pinned), meta, options);
   showActivity(row, status, kind);
@@ -750,9 +737,7 @@ function fillGroupRows(group, compact, {heading, threadsNode, activity}) {
   const resize = () => threadsNode.style.setProperty('--sidebar-thread-count', String(threadsNode.childElementCount));
   if (!compact.canExpand) return resize();
 
-  const toggle = document.createElement('button');
-  toggle.type = 'button';
-  toggle.className = 'sidebar-row sidebar-threads-toggle';
+  const toggle = createButton('sidebar-row sidebar-threads-toggle');
   threadsNode.append(toggle);
   // 保留最近几条、按钮焦点和其它分组的节点。只增删这组的较早会话。
   function showOlder(showAll) {
@@ -803,18 +788,13 @@ function renderThreads() {
       expandedByDefault.add(group.key);
     }
     const expanded = sidebarProjectExpansion[group.key] ?? (state.config.team || folder || expandedByDefault.has(group.key));
-    const section = document.createElement('section');
-    section.className = 'sidebar-project-group';
+    const section = element('section', 'sidebar-project-group');
     section.dataset.project = group.key;
     if (state.config.team && group.id !== undefined) section.dataset.folder = group.id;
-    const header = document.createElement('div');
-    header.className = 'sidebar-project-header';
-    const heading = document.createElement('button');
-    heading.type = 'button';
-    heading.className = 'sidebar-project-row';
+    const header = element('div', 'sidebar-project-header');
+    const heading = createButton('sidebar-project-row');
     heading.title = group.name || (group.key === '__tasks__' ? '任务' : shortPath(group.key));
-    const icon = document.createElement('span');
-    icon.className = 'icon-slot';
+    const icon = element('span', 'icon-slot');
     const label = document.createElement('span');
     label.textContent = group.name || sidebarProjectName(group.key);
     heading.append(icon, label);
@@ -827,8 +807,7 @@ function renderThreads() {
     }
     header.append(heading);
     if (folder) header.append(...workspaceActions(group, heading.title));
-    const threads = document.createElement('div');
-    threads.className = 'sidebar-project-threads';
+    const threads = element('div', 'sidebar-project-threads');
     // 折叠组先保留标题和状态，第一次展开时再创建会话行。
     const view = {heading, threadsNode:threads, activity:new Map()};
     for (const thread of group.threads) {

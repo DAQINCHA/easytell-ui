@@ -1,5 +1,5 @@
 import { icon as uiIcon, iconSvg } from "../ui/icons.js";
-import { toast } from "../ui/context.js";
+import { createButton, element, toast } from "../ui/context.js";
 
 export async function copyText(text, button) {
   if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text);
@@ -41,14 +41,9 @@ export async function copyMessageText(button, text) {
 }
 
 export function createUserMessage(text = '') {
-  const row = document.createElement('div');
-  row.className = 'user-message-row';
-  const message = document.createElement('div');
-  message.className = 'user-message';
-  message.textContent = text;
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'icon-button small user-message-copy';
+  const row = element('div', 'user-message-row');
+  const message = element('div', 'user-message', text);
+  const button = createButton('icon-button small user-message-copy');
   button.title = '复制消息';
   button.setAttribute('aria-label', button.title);
   button.innerHTML = uiIcon('copy');

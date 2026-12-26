@@ -1,5 +1,5 @@
 import { config } from './access.js';
-import { $, state } from '../ui/context.js';
+import { $, createButton, element, state } from '../ui/context.js';
 import { icon as uiIcon } from '../ui/icons.js';
 
 // The feed survives switching the foreground conversation. It contains no
@@ -132,12 +132,10 @@ function renderList(agents) {
     const group = document.createElement('section');
     group.dataset.agent = entry.id;
     if (kind) group.dataset.state = kind;
-    const bar = document.createElement('div');
-    bar.className = 'agent-summary';
+    const bar = element('div', 'agent-summary');
     group.append(bar);
     const link = (threadId = '') => {
-      const button = document.createElement('button');
-      button.type = 'button';
+      const button = createButton();
       button.dataset.activityKey = entry.id + '/' + threadId;
       button.onclick = () => {
         $('#agentActivityPanel').close();
@@ -159,9 +157,7 @@ function renderList(agents) {
       continue;
     }
     if (kind === 'offline' && online) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'retry-agent';
+      const button = createButton('retry-agent');
       button.dataset.activityKey = 'retry/' + entry.id;
       button.textContent = '重连';
       button.setAttribute('aria-label', '重新连接 ' + entry.name);

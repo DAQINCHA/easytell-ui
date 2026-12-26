@@ -16,7 +16,7 @@ import { icon as uiIcon } from "../ui/icons.js";
 import { applyComposerSuggestion, getComposerAutocomplete } from "../ui/core.js";
 import { beginPending, endPending } from "../ui/motion.js";
 import { attachmentCard, buildUserInput, incompleteAttachment, previewableImage, uploadName } from "../media/attachments.js";
-import { $, escapeHtml, hasComposerInput, state, toast } from "../ui/context.js";
+import { $, createButton, element, escapeHtml, hasComposerInput, state, toast } from "../ui/context.js";
 import { attachDraftToThread, captureDraft, clearSentDraft, restoreDraft } from "./drafts.js";
 import { rpc } from "../connection/bridge.js";
 import {
@@ -79,9 +79,7 @@ function renderComposerAutocomplete() {
     empty.textContent = autocompleteState.message || (autocompleteState.match?.type === 'mention' ? '输入文件名进行搜索' : '没有匹配的命令');
     menu.append(empty)
   } else for (const[index, item]of items.entries()) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'autocomplete-item'+(index === autocompleteState.selected ? ' selected' : '');
+    const button = createButton('autocomplete-item'+(index === autocompleteState.selected ? ' selected' : ''));
     button.dataset.autocompleteId = item.id;
     button.role = 'option';
     button.setAttribute('aria-selected', String(index === autocompleteState.selected));
@@ -299,8 +297,7 @@ function renderContextTray() {
       tray.append(attachmentCard(mention, remove, retry));
       continue;
     }
-    const chip = document.createElement('div');
-    chip.className = 'composer-context-chip';
+    const chip = element('div', 'composer-context-chip');
     chip.dataset.contextId = mention.id;
     chip.innerHTML = `${uiIcon(mention.icon || 'file')}<span>${escapeHtml(mention.title)}</span><button type="button" aria-label="移除 ${escapeHtml(mention.title)}">${uiIcon('x')}</button>`;
     chip.querySelector('button').onclick = remove;

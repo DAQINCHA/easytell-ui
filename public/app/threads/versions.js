@@ -1,4 +1,4 @@
-import { $, state, toast } from "../ui/context.js";
+import { $, createButton, editLabel, state, toast } from "../ui/context.js";
 import { branchFamily } from "../ui/core.js";
 import { icon } from "../ui/icons.js";
 import { features } from "../connection/features.js";
@@ -13,36 +13,11 @@ import { moveToFolder } from "../workspace/team-groups.js";
 const versionLabels = {branch:"分支", retry:"重新生成", edit:"编辑"};
 
 function renameSession(thread) {
-  const dialog = $('#renameDialog'), input = $('#sessionName'), error = $('#renameError');
-  const origin = state, form = $('#renameForm');
-  const save = $('#renameForm button[type=submit]');
   const {id} = thread;
-  input.value = thread.name || titleOf(thread);
-  error.textContent = '';
-  save.disabled = false;
-  form.onsubmit = async function rename(event) {
-    event.preventDefault();
-    const current = () => origin === state && dialog.open && form.onsubmit === rename;
-    if (!current()) return;
-    const name = input.value.trim();
-    if (!name) {
-      error.textContent = '请输入会话名称';
-      return input.focus();
-    }
-    save.disabled = true;
-    try {
-      await rpc('thread/name/set', {threadId:id, name});
-      if (!current()) return;
-      updateThreadName(id, name);
-      dialog.close();
-    } catch (e) { if (current()) error.textContent = e.message }
-    finally { if (current()) save.disabled = false }
-  };
-  dialog.onclose = () => {
-    if (!dialog.open) form.onsubmit = dialog.onclose = null;
-  };
-  dialog.showModal();
-  input.select();
+  editLabel('修改会话名', thread.name || titleOf(thread), 120, async (name, current) => {
+    await rpc('thread/name/set', {threadId:id, name});
+    if (current()) updateThreadName(id, name);
+  }, '会话名称');
 }
 
 function showVersions(id, versions) {
@@ -138,10 +113,7 @@ export function historyActions(el, turnId, user, itemId) {
   if (!fork && !native) return;
   let trigger = el.querySelector('.history-actions');
   if (!trigger) {
-    trigger = document.createElement('button');
-    trigger.type = 'button';
-    trigger.className = 'history-actions';
-    trigger.textContent = fork ? '编辑 · 重试 · 分支' : '编辑 · 重试';
+    trigger = createButton('history-actions', fork ? '编辑 · 重试 · 分支' : '编辑 · 重试');
     el.append(trigger);
   }
   trigger.onclick = () => {

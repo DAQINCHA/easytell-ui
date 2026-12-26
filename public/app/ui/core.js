@@ -1,6 +1,17 @@
 export const DEFAULT_TURN_PAGE_SIZE = 5;
 const RECENT_FOLDER_THREADS = 4;
 
+// Resize the current view without writing its temporary limits back as preferences.
+export function sizePanels(left, right, width, drawer, collapsed, overlay) {
+  const room = width - 440;
+  const leftRoom = drawer ? width * .85 : room - (overlay ? 0 : right.min);
+  left.max = Math.max(left.min, Math.min(480, Math.floor(leftRoom)));
+  left.width = Math.min(left.preferred, left.max);
+  const rightRoom = overlay ? width - 48 : room - (drawer || collapsed ? 0 : left.width);
+  right.max = Math.max(right.min, rightRoom);
+  right.width = Math.min(right.preferred, right.max);
+}
+
 // Pinned rows may also occur on older pages. First occurrence wins. Keep
 // local starts at the front only until listed or their idle grace expires.
 export function threadIndex(previous, latest, older = [], now = Date.now()) {

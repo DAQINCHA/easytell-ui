@@ -1,5 +1,5 @@
 import { agentFetch } from "../connection/access.js";
-import { $, formatAge, state, toast } from '../ui/context.js';
+import { $, createButton, formatAge, state, toast } from '../ui/context.js';
 import { agentMessageText } from '../../shared/agent-messages.js';
 import { openThread, stopHistoryAnchor } from './history.js';
 import { loadTurnForJump } from '../messages/message-rail.js';
@@ -94,9 +94,7 @@ async function openMatch({thread, turnId, itemId, role, query}) {
 
 function resultRow(hit, query, openArchives) {
   const {thread, archived, snippet, role} = hit;
-  const row = document.createElement('button');
-  row.type = 'button';
-  row.className = 'search-match';
+  const row = createButton('search-match');
   row.innerHTML = '<strong></strong><time></time><span class="snippet"></span><small></small>';
   const title = titleOf(thread);
   const workspace = thread.sidebarProject?.name || (thread.projectless ? '无项目' :

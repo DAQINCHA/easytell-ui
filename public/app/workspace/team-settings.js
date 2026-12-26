@@ -1,34 +1,10 @@
 import { agentFetch } from "../connection/access.js";
-import { $, toast } from '../ui/context.js';
+import { $, createButton, editLabel, toast } from '../ui/context.js';
 import { openFolderPicker } from './picker.js';
 import { setMobileSidebarOpen } from '../ui/panels.js';
 
-export function editLabel(title, value, maxLength, save) {
-  const dialog = $('#labelDialog'), input = $('#labelInput'), error = $('#labelError');
-  const button = $('#labelForm button');
-  $('#labelTitle').textContent = title;
-  input.maxLength = maxLength;
-  input.value = value;
-  error.textContent = '';
-  $('#labelForm').onsubmit = async event => {
-    event.preventDefault();
-    if (!input.value.trim()) { error.textContent = '请输入名称'; return input.focus(); }
-    button.disabled = true;
-    try {
-      await save(input.value.trim());
-      dialog.close();
-    } catch (reason) { error.textContent = reason.message; }
-    finally { button.disabled = false; }
-  };
-  dialog.showModal();
-  input.select();
-}
-
 function action(label, run, className = '') {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = className;
-  button.textContent = label;
+  const button = createButton(className, label);
   button.onclick = run;
   return button;
 }

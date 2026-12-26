@@ -1,15 +1,14 @@
 import { icon as uiIcon } from "../ui/icons.js";
 import { questionKey } from "../../shared/agent-messages.js";
 import { questionAnswerText, questionReplies, renderQuestionSummary } from "./rendering.js";
-import { $, state, toast } from "../ui/context.js";
+import { $, createButton, element, state, toast } from "../ui/context.js";
 import { sendQuestionAnswer } from "../composer/input.js";
 import { clearPendingBanner, notifyPending } from "../ui/notifications.js";
 import { refreshSidebarActivity } from "../threads/list.js";
 
 // 暂停等待的计划提问和不中断任务的提问使用相同的控件，提交途径不同。
 export function questionForm(questions, submit, showError = toast) {
-  const form = document.createElement('form');
-  form.className = 'question-card';
+  const form = element('form', 'question-card');
   const single = questions.length === 1;
   const send = document.createElement('button');
   send.type = 'submit';
@@ -23,8 +22,7 @@ export function questionForm(questions, submit, showError = toast) {
     const title = document.createElement('legend');
     title.textContent = (single ? '' : (index + 1) + '. ') + (question.title || question.question);
     field.append(title);
-    const custom = document.createElement('div');
-    custom.className = 'question-custom';
+    const custom = element('div', 'question-custom');
     const input = document.createElement(question.multiline ? 'textarea' : 'input');
     if (!question.multiline) input.type = question.isSecret ? 'password' : 'text';
     if (question.initial) input.value = question.initial;
@@ -40,9 +38,7 @@ export function questionForm(questions, submit, showError = toast) {
     }
     for (const option of question.options || []) {
       const label = typeof option === 'string' ? option : option.label;
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'question-option';
+      const button = createButton('question-option');
       button.setAttribute('aria-pressed', 'false');
       button.textContent = label;
       if (option.description) {
@@ -115,8 +111,7 @@ export function showQuestionRecord(node, questions, values) {
   let record = node.querySelector(':scope > .question-record');
   if (record && (!values || record.dataset.answered)) return;
   if (!record) {
-    record = document.createElement('div');
-    record.className = 'question-record';
+    record = element('div', 'question-record');
     node.prepend(record);
   }
   if (values) record.dataset.answered = 'true';
@@ -197,9 +192,7 @@ export function receiveQuestionItem(item, turnId, threadId = state.active?.id, n
   state.liveQuestions.set(item.id, item);
   card.dataset.questionId = item.id;
   card.dataset.turnId = turnId;
-  const dismiss = document.createElement('button');
-  dismiss.type = 'button';
-  dismiss.className = 'question-dismiss';
+  const dismiss = createButton('question-dismiss');
   dismiss.title = '暂不回答';
   dismiss.setAttribute('aria-label', dismiss.title);
   dismiss.innerHTML = uiIcon('x');

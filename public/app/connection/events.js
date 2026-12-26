@@ -4,7 +4,7 @@ import { requestKey, requestWaitingState } from "../../shared/agent-messages.js"
 import { buildApprovalModel, permissionRows } from "../messages/surfaces.js";
 import { patchAssistantMarkdown } from "../messages/rendering.js";
 import { activityRow, applyTerminalInteraction, ensureActivity, updateActivitySummary } from "../messages/activity.js";
-import { $, escapeHtml, hasComposerInput, scrollBottom, state, toast } from "../ui/context.js";
+import { $, createButton, element, escapeHtml, hasComposerInput, scrollBottom, state, toast } from "../ui/context.js";
 import { pendingApprovals, respondToAgent } from "./bridge.js";
 import { resumeFollowingBeforeUpdate, subscribeToLoadedThread } from "../threads/history.js";
 import { updateContextUsage } from "../composer/models.js";
@@ -218,18 +218,14 @@ function renderApprovalActions(card, model, answer) {
   const actions = card.querySelector('.approval-actions');
   const main = actions.querySelector('.approval-actions-main');
   function actionButton(option, className) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = className;
-    button.textContent = option.label;
+    const button = createButton(className, option.label);
     if (option.destructive) button.classList.add('destructive');
     button.onclick = () => answer(option.decision);
     return button;
   }
   if (model.leading) actions.prepend(actionButton(model.leading, 'approval-leading'));
   if (model.deny) main.append(actionButton(model.deny, 'approval-deny'));
-  const split = document.createElement('div');
-  split.className = 'approval-split';
+  const split = element('div', 'approval-split');
   if (model.primary) {
     const primary = actionButton(model.primary, 'approval-primary');
     primary.autofocus = true;
@@ -237,14 +233,11 @@ function renderApprovalActions(card, model, answer) {
   }
   if (!model.options.length) return;
 
-  const toggle = document.createElement('button');
-  toggle.type = 'button';
-  toggle.className = 'approval-menu-toggle';
+  const toggle = createButton('approval-menu-toggle');
   toggle.setAttribute('aria-label', '审批选项');
   toggle.setAttribute('aria-expanded', 'false');
   toggle.innerHTML = uiIcon('chevronDown');
-  const menu = document.createElement('div');
-  menu.className = 'approval-menu';
+  const menu = element('div', 'approval-menu');
   menu.hidden = true;
   for (const option of model.options) menu.append(actionButton(option, 'approval-scoped'));
   split.append(toggle, menu);
@@ -309,8 +302,7 @@ function onServerRequest(req) {
     scrollBottom();
     return;
   }
-  const model = buildApprovalModel(req, state.config.agent.name), card = document.createElement('section');
-  card.className = 'approval-card';
+  const model = buildApprovalModel(req, state.config.agent.name), card = element('section', 'approval-card');
   card.innerHTML = `<div class="approval-content"><div class="approval-identity">${approvalIcon(model.kind)}<span>${escapeHtml(model.identity)}</span></div><div class="approval-title">${escapeHtml(model.title)}</div>${model.subtitle ? `<div class="approval-subtitle">${escapeHtml(shortPath(model.subtitle))}</div>`: ''}${model.reason ? `<div class="approval-reason"><span>原因</span><p>${escapeHtml(model.reason)}</p></div>`: ''}</div><div class="approval-body">${approvalBody(model, p)}</div><div class="approval-actions"><div class="approval-actions-main"></div></div>`;
   const answer = async decision => {
     const buttons = card.querySelectorAll('button');

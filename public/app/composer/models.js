@@ -2,7 +2,7 @@ import { agentStorage } from "../connection/access.js";
 import { features } from "../connection/features.js";
 import { icon } from "../ui/icons.js";
 import { createModelPreferences } from "../ui/core.js";
-import { $, escapeHtml, state, toast } from "../ui/context.js";
+import { $, createButton, escapeHtml, state, toast } from "../ui/context.js";
 import { renderAgentUsage } from "../connection/agent.js";
 import { rpc } from "../connection/bridge.js";
 import { rememberedThreadId } from "../threads/list.js";
@@ -216,9 +216,7 @@ function renderModelMenuMain() {
   menu.innerHTML = `<div class="model-menu-view model-menu-view-main">${menuTitle('思考强度')}<div class="model-menu-list" data-model-menu-efforts></div><div class="model-menu-separator"></div><button type="button" class="model-submenu-button" id="modelSubmenuButton"><span>模型</span><span class="model-submenu-value">${escapeHtml(modelDisplay(model))}</span>${icon('chevronRight')}</button></div>`;
   const list = menu.querySelector('[data-model-menu-efforts]');
   for (const option of effort.options) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'model-effort-row';
+    const button = createButton('model-effort-row');
     button.disabled = needsModelOptions(model);
     button.dataset.value = option.value;
     button.setAttribute('aria-checked', String(option.selected));
@@ -235,9 +233,7 @@ function renderModelSubmenu() {
   menu.querySelector('#modelMenuBack').onclick = renderModelMenuMain;
   const list = menu.querySelector('.model-list');
   for (const model of state.models) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'model-option';
+    const button = createButton('model-option');
     button.role = 'menuitemradio';
     button.dataset.model = model.model;
     button.setAttribute('aria-checked', String(model.model === state.selectedModel));

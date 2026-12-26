@@ -3,11 +3,10 @@ import { teamGroupReorder } from '../ui/core.js';
 import { agentKey, config, workspaceKey } from '../connection/access.js';
 import { refreshAgentActivity } from '../connection/agent-activity.js';
 import { captureDraft } from '../composer/drafts.js';
-import { $, state, toast } from '../ui/context.js';
+import { $, createButton, element, editLabel, state, toast } from '../ui/context.js';
 import { rpc } from '../connection/bridge.js';
 import { renderThreads, showEmpty } from '../threads/list.js';
 import { showSidebarMenu } from '../threads/versions.js';
-import { editLabel } from './team-settings.js';
 import { dismissMenuOutside } from '../ui/settings.js';
 import { closeWorkspaceMenu, workspaceMenuKeydown } from './picker.js';
 
@@ -53,8 +52,9 @@ function reveal(id) {
 }
 
 function createGroup(threadId, selected) {
-  editLabel('新建文件夹', '', 40, async name => {
+  editLabel('新建文件夹', '', 40, async (name, current) => {
     const result = await rpc('host/library', {action:'group/create', name, threadId});
+    if (!current()) return;
     if (selected) state.newGroupId = result.id;
     syncGroupControl();
     reveal(result.id);
@@ -101,8 +101,7 @@ export function groupMenu(group, trigger) {
 function choices(list, current, select, items = [...groups(), ungrouped]) {
   list.replaceChildren();
   for (const {id, name} of items) {
-    const button = document.createElement('button');
-    button.type = 'button';
+    const button = createButton();
     button.value = id;
     button.setAttribute('role', 'menuitemradio');
     button.setAttribute('aria-checked', String(current === id));
@@ -243,9 +242,7 @@ function initDrag() {
     press.order = sidebarFolders().movable;
     list.dataset.teamDrag = 'active';
     press.row.classList.add('moving');
-    preview = document.createElement('div');
-    preview.className = 'team-drag-preview';
-    preview.textContent = (press.row.querySelector('.thread-name') || press.row).textContent;
+    preview = element('div', 'team-drag-preview', (press.row.querySelector('.thread-name') || press.row).textContent);
     document.body.append(preview);
     press.margin = preview.offsetWidth / 2 + 6;
     positionPreview(press.x, press.y);

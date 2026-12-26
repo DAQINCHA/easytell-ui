@@ -9,7 +9,7 @@ import {
 } from "../connection/sync.js";
 import { DEFAULT_TURN_PAGE_SIZE } from "../ui/core.js";
 import { beginPending, endPending, revealScene } from "../ui/motion.js";
-import { $, state, toast } from "../ui/context.js";
+import { $, createButton, element, state, toast } from "../ui/context.js";
 import { pendingApprovals, rpc } from "../connection/bridge.js";
 import { beginComposerDraft, canSwitchWithAttachments, closeComposerAutocomplete, restoreComposerDraft } from "../composer/input.js";
 import { onServerRequest } from "../connection/events.js";
@@ -48,15 +48,13 @@ async function subscribeToLoadedThread(thread) {
 }
 
 function conversationNotice(message, kind) {
-  const node = document.createElement('div');
-  node.className = 'list-state conversation-loading conversation-notice';
+  const node = element('div', 'list-state conversation-loading conversation-notice');
   node.dataset.notice = kind;
   node.setAttribute('role', 'status');
   const label = document.createElement('span');
   label.textContent = message;
   if (kind === 'pending') {
-    const shape = document.createElement('span');
-    shape.className = 'conversation-skeleton';
+    const shape = element('span', 'conversation-skeleton');
     shape.setAttribute('aria-hidden', 'true');
     shape.innerHTML = '<i></i><i></i><i></i>';
     node.append(shape);
@@ -252,15 +250,12 @@ function previewAnchor(root, preview) {
 
 function addHistoryControl(threadId, cursor) {
   if (!cursor) return;
-  const button = document.createElement('button');
-  button.className = 'load-older';
-  button.type = 'button';
+  const button = createButton('load-older');
   const history = {threadId, cursor, button, controls: [button], retryRequired: false};
   state.turnWindow = history;
   $('#conversation').prepend(button);
   for (const target of ['#changeList', '#sideTaskList']) {
-    const notice = document.createElement('div');
-    notice.className = 'history-scope';
+    const notice = element('div', 'history-scope');
     notice.innerHTML = '<span>仅显示已加载消息中的结果。</span><button type="button"></button>';
     history.controls.push(notice.querySelector('button'));
     $(target).before(notice);

@@ -6,7 +6,7 @@ import {
   splitDiffHunk,
   unifiedDiffFromFileChanges
 } from "./diff.js";
-import { $, escapeHtml, icons, state, toast } from "../../app/ui/context.js";
+import { $, element, escapeHtml, icons, state, toast } from "../../app/ui/context.js";
 import { openReviewPanel, setSidePanelView } from "../../app/ui/panels.js";
 import { shortPath } from "../../app/threads/list.js";
 
@@ -101,14 +101,12 @@ function renderChanges() {
     $('#reviewStats').innerHTML = `<span class="plus">+${review.linesAdded}</span><span class="minus">−${review.linesDeleted}</span>`;
     list.innerHTML = '';
     for (const file of review.files) {
-      const section = document.createElement('section');
-      section.className = 'review-file';
+      const section = element('section', 'review-file');
       section.dataset.path = file.path;
       section.innerHTML = `<button class="review-file-head" aria-expanded="${reviewPreferences.expanded}">${icon('chevronDown', 'review-chevron')}<span class="review-file-name">${escapeHtml(shortPath(file.path))}</span><span class="review-file-stats"><span class="plus">+${file.linesAdded}</span><span class="minus">−${file.linesDeleted}</span></span></button><div class="review-hunks"${reviewPreferences.expanded ? '' : ' hidden'}></div>`;
       const body = section.querySelector('.review-hunks');
       for (const hunk of file.hunks) {
-        const h = document.createElement('div');
-        h.className = 'review-hunk';
+        const h = element('div', 'review-hunk');
         h.innerHTML = `<div class="review-hunk-head">${escapeHtml(hunk.header)}</div>${reviewHunkHtml(hunk)}`;
         body.append(h)
       }
@@ -121,8 +119,7 @@ function renderChanges() {
   $('#changeSummary').textContent = state.changes.size ? `${state.changes.size} 个文件已更改`: '暂无更改';
   list.innerHTML = '';
   for (const [path, ch] of state.changes) {
-    const el = document.createElement('div');
-    el.className = 'change-item';
+    const el = element('div', 'change-item');
     el.innerHTML = `<div class="change-path">${icons.file}<span>${escapeHtml(shortPath(path))}</span></div><div class="change-stats"><span class="plus">+${ch.additions || 0}</span> <span class="minus">−${ch.deletions || 0}</span></div>`;
     list.append(el)
   }

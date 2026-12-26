@@ -1,4 +1,4 @@
-import { $, hasComposerInput, state, toast } from "../ui/context.js";
+import { $, createButton, hasComposerInput, state, toast } from "../ui/context.js";
 import { rpc } from "../connection/bridge.js";
 import { closeComposerAutocomplete, renderContextTray } from "./input.js";
 import { appendWithdrawnDraft } from "./drafts.js";
@@ -76,9 +76,7 @@ export function syncCompactHint() {
 }
 
 function control(label, action, id) {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.textContent = label;
+  const button = createButton(undefined, label);
   const threadId = state.active.id;
   button.onclick = async () => {
     button.disabled = true;

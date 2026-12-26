@@ -4,7 +4,7 @@ import { icon, iconSvg } from "./icons.js";
 import { themeButtonState, themes } from "./i18n.js";
 import { createLatestRequestGate } from "./core.js";
 import { rpc } from "../connection/bridge.js";
-import { $, state } from "./context.js";
+import { $, createButton, state } from "./context.js";
 
 let accountUsageRefreshTimer;
 
@@ -188,38 +188,27 @@ export function initToolsMenu() {
     ['sea-salt','蓝调海盐','#146783'], ['aurora','极光玻璃','#7d90d9'],
     ['mint','薄荷陶瓷','#74b9a6'],
   ];
-  const skinOptions = $('#skinOptions');
-  for (const [id,label,color] of skins) {
-    const option = document.createElement('button');
-    option.type = 'button';
-    option.className = 'tool-row';
-    option.value = id;
-    option.innerHTML = '<i class="swatch"></i>' + label + icon('check');
-    option.firstElementChild.style.backgroundColor = color;
-    option.onclick = () => {
-      localStorage.setItem('baton-skin', id);
-      render();
-      setOpenPicker(null);
-      $('#pickSkin').focus();
-    };
-    skinOptions.append(option);
-  }
-
-  const theme = $('#cycleTheme'), options = $('#themeOptions');
+  const skinOptions = $('#skinOptions'), options = $('#themeOptions');
   const storageKey = 'webui-theme';
-  for (const {id, label, icon:glyph} of themes) {
-    const option = document.createElement('button');
-    option.type = 'button';
-    option.className = 'tool-row';
+  function addChoice(container, key, trigger, id, label, symbol) {
+    const option = createButton('tool-row');
     option.value = id;
-    option.innerHTML = icon(glyph) + label + icon('check');
+    option.innerHTML = symbol + label + icon('check');
     option.onclick = () => {
-      localStorage.setItem(storageKey, id);
+      localStorage.setItem(key, id);
       render();
       setOpenPicker(null);
-      theme.focus();
+      $(trigger).focus();
     };
-    options.append(option);
+    container.append(option);
+    return option;
+  }
+  for (const [id, label, color] of skins) {
+    const option = addChoice(skinOptions, 'baton-skin', '#pickSkin', id, label, '<i class="swatch"></i>');
+    option.firstElementChild.style.backgroundColor = color;
+  }
+  for (const {id, label, icon:glyph} of themes) {
+    addChoice(options, storageKey, '#cycleTheme', id, label, icon(glyph));
   }
   function render() {
     const {id, label, icon} = themeButtonState(localStorage.getItem(storageKey));

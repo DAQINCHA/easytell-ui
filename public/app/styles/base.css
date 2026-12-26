@@ -1173,7 +1173,7 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
 .session-actions button:is(:hover,:focus-visible) { background:var(--app-hover) }
 .session-actions .icon-slot { color:var(--app-text-secondary) }
 .session-actions hr { margin:4px 6px; border:0; border-top:1px solid var(--app-border-default) }
-.session-actions .destructive, .session-actions .destructive .icon-slot, #renameError { color:var(--app-danger) }
+.session-actions .destructive, .session-actions .destructive .icon-slot { color:var(--app-danger) }
 .session-actions .destructive:is(:hover,:focus-visible) { background:color-mix(in srgb,var(--app-danger) 8%,transparent) }
 #queuePanel { overflow:auto; max-height:min(20dvh,220px); padding:0 10px 6px; font-size:13px }
 #queuePanel>div { border-bottom:1px solid var(--app-border-default) }
@@ -1207,7 +1207,7 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
 }
 .tool-dialog textarea { resize:vertical }
 .tool-dialog .tool-row { justify-content:space-between; flex-wrap:wrap; row-gap:4px }
-#renameForm input, #templateList .tool-row>button:first-child { flex:1 }
+#templateList .tool-row>button:first-child { flex:1 }
 #templateList .tool-row, #sessionVersions, #skillList { border-top:1px solid var(--app-border-default); padding-block:5px }
 #templateList .tool-row>button:first-child, #skillList button { color:var(--app-text) }
 #sessionVersions button, #skillList button { display:block; width:100% }
