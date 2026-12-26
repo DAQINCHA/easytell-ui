@@ -8,6 +8,13 @@ import { appendWithdrawnDraft } from "../../js/drafts.js";
 
 export const stylesheet = new URL("./versions.css", import.meta.url).href;
 
+export function deletionWarning() {
+  const scope = state.config.team
+    ? '所有团队成员都将无法再查看这条会话。'
+    : '终端里的记录也会一起删除。若正在终端使用，请先退出该会话。';
+  return '这条会话及其全部历史版本将永久删除。' + scope + '\n另开的分支会话和上传附件会保留。';
+}
+
 export async function showBranches(dialog, tree, threadId, hasForks) {
   const origin = state;
   const note = document.createElement('p');

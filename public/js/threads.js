@@ -461,21 +461,25 @@ async function archiveThread(thread) {
 }
 
 async function deleteThread(thread) {
-  if (!state.config.capabilities.deleteThread) return;
-  if (!thread?.id) return;
-  if (state.active?.id === thread.id && !canSwitchWithAttachments()) return;
-  const title = titleOf(thread);
-  if (!confirm(`删除“${title}”？这将永久删除此会话及其子会话。`)) return;
+  if (!state.config.capabilities.deleteThread || !thread?.id) return;
+  const {id} = thread;
+  if (state.active?.id === id && !canSwitchWithAttachments()) return;
+  const current = state.threads.find(item => item.id === id) || thread;
+  if (current.status?.type === 'active') return toast('请等待当前任务结束后再删除');
+  if (state.queues.has(id)) return toast('请先处理会话中的队列或压缩操作');
+  const warning = features.nativeTree?.deletionWarning() ?? '这将永久删除此会话及其子会话。';
+  if (!confirm(`删除“${titleOf(current)}”？\n${warning}`)) return;
   try {
-    await rpc('thread/delete', {threadId: thread.id});
-    deleteThreadDraft(thread.id);
-    features.plan?.deletePlanAnswers(thread.id);
-    deleteThreadModel(thread.id);
-    removeFromSidebar(thread.id);
-    toast('任务已删除');
+    await rpc('thread/delete', {threadId:id});
+    deleteThreadDraft(id);
+    features.plan?.deletePlanAnswers(id);
+    deleteThreadModel(id);
+    state.tokenUsage.delete(id);
+    invalidateThreadSummaries();
+    removeFromSidebar(id);
+    toast('会话已删除');
   } catch (error) {
-    console.error('无法删除任务', error);
-    toast('无法删除任务')
+    toast(error.message || '无法删除会话');
   }
 }
 

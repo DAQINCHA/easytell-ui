@@ -3,7 +3,7 @@ import { icon as uiIcon } from "../icons.js";
 import { buildApprovalModel, permissionRows, requestWaitingState } from "../surfaces.js";
 import { patchAssistantMarkdown } from "../rendering.js";
 import { applyTerminalInteraction, ensureActivity, updateActivitySummary } from "./activity.js";
-import { $, escapeHtml, scrollBottom, state, toast } from "./context.js";
+import { $, escapeHtml, hasComposerInput, scrollBottom, state, toast } from "./context.js";
 import { pendingApprovals, respondToAgent } from "./bridge.js";
 import { resumeFollowingBeforeUpdate, subscribeToLoadedThread } from "./history.js";
 import { updateContextUsage } from "./models.js";
@@ -12,12 +12,13 @@ import { openReviewPanel } from "./panels.js";
 import { syncCompactHint } from "./queue.js";
 import { clearPendingQuestions, questionForm, receiveQuestionItem, restoreQuestions, showQuestionReplies } from "./questions.js";
 import { invalidateArchiveCount, loadAccount, scheduleAccountUsageRefresh } from "./settings.js";
-import { activeTurnId, recoverActiveThread, refreshThreadsSoon, scheduleActiveThreadSync, setActiveTurnId } from "./sync.js";
+import { activeTurnId, invalidateThreadSummaries, recoverActiveThread, refreshThreadsSoon, scheduleActiveThreadSync, setActiveTurnId } from "./sync.js";
 import {
   addStartedThread,
   refreshSidebarActivity,
   renderThreads,
   shortPath,
+  startNewTask,
   threadContentReady,
   updateThreadName,
   updateSidebarThreadActivity
@@ -48,6 +49,12 @@ function onNotification(method, p) {
     clearPendingQuestions(p.threadId);
     const thread = state.threads.find(item => item.id === p.threadId);
     if (thread) delete thread.pendingListUntil;
+    if (method === 'thread/deleted') {
+      invalidateThreadSummaries();
+      state.tokenUsage.delete(p.threadId);
+      // 其他窗口也要退出已删除的会话，但不能清掉正在编辑的内容。
+      if (state.active?.id === p.threadId && !hasComposerInput()) startNewTask();
+    }
     return refreshThreadsSoon({historyChanged: true});
   }
   if (method === 'thread/unarchived') return refreshThreadsSoon({historyChanged: true});
