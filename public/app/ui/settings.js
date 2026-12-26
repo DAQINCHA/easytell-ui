@@ -151,6 +151,8 @@ export function initToolsMenu() {
     button.setAttribute('aria-expanded', 'true');
     $('#sidebarUsageDetails').replaceChildren();
     void checkCliUpdate();
+    // 模型额度只由手动打开菜单触发，不接入账号通知和页面恢复时的刷新。
+    void features.modelQuota?.refresh();
     loadAccountUsage();
     loadArchiveCount();
   };

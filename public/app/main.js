@@ -169,6 +169,7 @@ function openUsage() {
   $('#usageDialog').showModal();
   renderContextUsage();
   syncCompactHint();
+  features.modelQuota?.showDetails();
   loadAccountUsage();
 }
 $('#sidebarUsage').onclick = openUsage;

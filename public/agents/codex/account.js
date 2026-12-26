@@ -1,6 +1,7 @@
 import { usageSlot } from "../../app/connection/agent.js";
 import { agentFetch, apiPath } from "../../app/connection/access.js";
 import { createLatestRequestGate } from "../../app/ui/core.js";
+import { appendQuotaWindow, quotaTime } from "../../app/ui/quota.js";
 import { rpc } from "../../app/connection/bridge.js";
 import { $, state, toast } from "../../app/ui/context.js";
 import { syncPermissionControl } from "../../app/composer/models.js";
@@ -99,8 +100,6 @@ export async function loadUsage(root) {
 
 function renderAccountUsage(usage, detail) {
   const compact = Boolean(detail.closest('#sidebarUsageDetails'));
-  const formatTime = date => date.toLocaleString('zh-CN', compact
-    ? {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'} : undefined);
   detail.replaceChildren();
   const limits = usage?.rateLimits;
   const windows = [limits?.primary, limits?.secondary].filter(item => Number.isFinite(item?.usedPercent));
@@ -110,32 +109,14 @@ function renderAccountUsage(usage, detail) {
   }
   if (usage.recordedAt) {
     const source = document.createElement('small');
-    source.textContent = (compact ? '' : state.config.agent.name + ' ') + '最近记录 · ' + formatTime(new Date(usage.recordedAt));
+    source.textContent = (compact ? '' : state.config.agent.name + ' ') + '最近记录 · ' + quotaTime(usage.recordedAt, compact);
     detail.append(source);
   }
-  const percent = new Intl.NumberFormat('zh-CN', {style:'percent', maximumFractionDigits:1});
   for (const [duration, name] of [[300, '5 小时'], [10080, '本周']]) {
     const limit = windows.find(item => item.windowDurationMins === duration);
     if (!limit) continue;
     const remaining = Math.max(0, Math.min(100, 100 - limit.usedPercent));
-    const line = document.createElement('div');
-    line.className = 'usage-detail';
-    const label = document.createElement('strong');
-    if (compact) {
-      const bar = document.createElement('progress');
-      bar.max = 100;
-      bar.value = remaining;
-      bar.setAttribute('aria-hidden', 'true');
-      line.append(name, bar);
-    }
-    label.textContent = (compact ? '' : name + '剩余 ') + percent.format(remaining / 100);
-    line.append(label);
-    if (limit.resetsAt) {
-      const time = document.createElement('small');
-      time.textContent = formatTime(new Date(limit.resetsAt * 1000)) + ' 重置';
-      line.append(time);
-    }
-    detail.append(line);
+    appendQuotaWindow(detail, name, {fraction:remaining / 100, resetsAt:limit.resetsAt * 1000});
   }
 }
 

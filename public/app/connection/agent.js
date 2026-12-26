@@ -8,12 +8,13 @@ export function initAgent() {
   for (const node of document.querySelectorAll("[data-capability]")) {
     node.hidden = !capabilities[node.dataset.capability];
   }
-  const {account, cacheUsage} = capabilities;
-  $("#usageSeparator").hidden = $("#sidebarUsage").hidden = $("#sidebarUsageDetails").hidden = !account && !cacheUsage;
-  $("#sidebarUsageDetails").toggleAttribute("data-account", !!account);
-  $("#usageLabel").textContent = cacheUsage ? (account ? "额度与用量" : "用量与缓存") : "剩余额度";
-  $("#usageTitle").textContent = cacheUsage ? (account ? "额度、用量与缓存" : "会话用量与缓存")
-    : (account ? "状态与额度" : "上下文用量");
+  const {account, modelQuota, cacheUsage} = capabilities;
+  const hasQuota = account || modelQuota;
+  $("#usageSeparator").hidden = $("#sidebarUsage").hidden = $("#sidebarUsageDetails").hidden = !hasQuota && !cacheUsage;
+  $("#sidebarUsageDetails").toggleAttribute("data-account", !!hasQuota);
+  $("#usageLabel").textContent = cacheUsage ? (hasQuota ? "额度与用量" : "用量与缓存") : "剩余额度";
+  $("#usageTitle").textContent = cacheUsage ? (hasQuota ? "额度、用量与缓存" : "会话用量与缓存")
+    : (hasQuota ? "状态与额度" : "上下文用量");
   $("#teamWarning").textContent = config.teamWarning || "只向可信成员开放。团队成员共用服务账号和任务模板。";
   $("#uploadTitle").textContent = agent.name + " 上传文件";
   $("#cliName").textContent = agent.name + " CLI";

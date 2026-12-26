@@ -52,7 +52,7 @@ env -u EASYTELL_LISTEN EASYTELL_HOST=127.0.0.2 EASYTELL_SETUP_HOST=127.0.0.2 nod
 | --- | --- | --- |
 | Codex | `lib/agents/codex/` | `public/agents/codex/` |
 | Pi | `lib/agents/pi/` | `public/agents/pi/` |
-| Antigravity | `lib/agents/agy/` | 无 |
+| Antigravity | `lib/agents/agy/` | `public/agents/agy/` |
 
 撤下后用 `npm run backup -- plan` 核对旧数据仍在收录范围内。未启用的入口仍受目录保护。旧附件按原 Agent 和工作区核对归属，导出时仍会遮掉旧消息中的本地引用。新功能按[项目目录约定](../AGENTS.md)放置。接入步骤见[配置与开发](../README.md#配置与开发)。
 
@@ -61,7 +61,7 @@ env -u EASYTELL_LISTEN EASYTELL_HOST=127.0.0.2 EASYTELL_SETUP_HOST=127.0.0.2 nod
 | 检查项 | 预期结果 |
 | --- | --- |
 | 未登录的网络访问 | 两个入口都能看到登录页，读取工作区和团队设置应返回 401。团队入口在本机也要登录 |
-| 管理员和团队 | 两种登录各自独立。团队不能管理账号、修改模板、清理个人上传或进入团队管理 |
+| 管理员和团队 | 两种登录各自独立。团队不能管理账号、查询 Antigravity 个人额度、修改模板、清理个人上传或进入团队管理 |
 | 切换 Agent | 同一角色登录一次即可切换已授权的 Agent。工作区名单、默认目录与模板共用，文件夹分组、对话和上传按 Agent 分开 |
 | 工作区 | 团队网页只能浏览当前共享目录、所属上传和有权查看的会话生成图。已授权的另一个工作区也要切换过去才能访问 |
 | 撤销授权 | 取消一个 Agent 的授权不影响另一个。移除工作区后原入口失效。改团队密码后需重新登录，管理员登录保留 |
