@@ -9,7 +9,7 @@ import { folderOptions, setTeamWorkspaceMenuOpen, syncGroupControl } from "./tea
 import { listWorkspaces, rememberedThreadId, renderRemovedWorkspaces, restoreSelectedWorkspace, shortPath, showEmpty, startNewTask } from "../threads/list.js";
 import { closeComposerAutocomplete, restoreComposerDraft } from "../composer/input.js";
 
-let folderBrowse = {path: '~', parent: null, selected: null};
+export let folderBrowse = {path: '~', parent: null, selected: null};
 let folderListRequest = 0;
 let sharingSelection = null;
 const favoritesKey = 'easy-baton-folder-favorites';
@@ -85,7 +85,7 @@ function saveFavorite(path, add) {
   selectFolder(folderBrowse.selected);
 }
 
-function toggleFolderFavorite() {
+export function toggleFolderFavorite() {
   const path = folderBrowse.selected;
   if (path) saveFavorite(path, !favorites.has(path));
 }
@@ -111,7 +111,7 @@ async function folderListing(path) {
   return data;
 }
 
-async function loadFolders(path = folderBrowse.path) {
+export async function loadFolders(path = folderBrowse.path) {
   const list = $('#folderList'), request = ++folderListRequest, finish = beginPending(list);
   const up = $('#folderUp');
   selectFolder(null);
@@ -212,7 +212,7 @@ export function workspaceMenuKeydown(event, close) {
 
 $('#workspaceMenu').onkeydown = event => workspaceMenuKeydown(event, closeWorkspaceMenu);
 
-function openFolderPicker(onShare) {
+export function openFolderPicker(onShare) {
   closeWorkspaceMenu();
   if (state.config.team) {
     if ($('#toggleSidebar').getAttribute('aria-expanded') !== 'true') setSidebarOpen(true);
@@ -251,7 +251,7 @@ async function syncWorkspaceContext(workspace) {
   } catch { /* Keep the folder name derived from the selected path. */ }
 }
 
-function syncProjectControl() {
+export function syncProjectControl() {
   const button = $('#composerProjectButton'), label = $('#composerProjectLabel');
   if (!state.active) restoreComposerDraft(rememberedThreadId);
   if (state.config.team) return syncGroupControl();
@@ -260,7 +260,7 @@ function syncProjectControl() {
   button.title = state.projectless ? '切换工作区' : $('#projectPath').textContent;
 }
 
-function refreshComposerPlaceholder() {
+export function refreshComposerPlaceholder() {
   const followUpType = state.active ? (state.active.source === 'cloud' ? 'cloud' : 'local') : undefined;
   $('#prompt').placeholder = resolveComposerPlaceholder({
     followUpType,
@@ -268,7 +268,7 @@ function refreshComposerPlaceholder() {
   })
 }
 
-function setWorkspace(path, {remember = true} = {}) {
+export function setWorkspace(path, {remember = true} = {}) {
   if (state.config.team) {
     path = state.config.defaultCwd;
     remember = false;
@@ -292,7 +292,7 @@ function setWorkspace(path, {remember = true} = {}) {
   renderSideFiles()
 }
 
-function useSelectedFolder() {
+export function useSelectedFolder() {
   if (!folderBrowse.selected) return;
   if (sharingSelection) {
     const pick = sharingSelection;
@@ -305,19 +305,7 @@ function useSelectedFolder() {
   startNewTask({cwd: folderBrowse.selected})
 }
 
-function useProjectless() {
+export function useProjectless() {
   $('#folderDialog').close();
   startNewTask({cwd: null})
 }
-
-export {
-  folderBrowse,
-  loadFolders,
-  openFolderPicker,
-  refreshComposerPlaceholder,
-  setWorkspace,
-  syncProjectControl,
-  toggleFolderFavorite,
-  useProjectless,
-  useSelectedFolder
-};

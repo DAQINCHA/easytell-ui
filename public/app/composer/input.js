@@ -1,7 +1,7 @@
 import { features } from "../connection/features.js";
 import { agentFetch, config } from "../connection/access.js";
 import { currentFolder } from '../workspace/team-groups.js';
-import { compactBlockReason, currentQueue, enqueueDraft, renderQueue, syncCompactHint } from "./queue.js";
+import { compactBlockReason, currentQueue, enqueueDraft, syncCompactHint } from "./queue.js";
 import { customCommands, openSkills, workspaceSkills } from "./shortcuts.js";
 import {
   activeThreadSyncGeneration,
@@ -55,7 +55,7 @@ const slashCommandCatalog = () => [
 // 保留手动输入的命令，避免旧快捷指令被当作普通消息发送。
 const directCommands = new Set(['model', 'project', 'reasoning']);
 
-function closeComposerAutocomplete() {
+export function closeComposerAutocomplete() {
   const menu = $('#composerAutocomplete');
   autocompleteState.requestId++;
   menu.hidden = true;
@@ -103,7 +103,7 @@ function renderComposerAutocomplete() {
   if (autocompleteState.selected) menu.children[autocompleteState.selected]?.scrollIntoView({block:'nearest'});
 }
 
-function currentComposerCwd() {
+export function currentComposerCwd() {
   if (state.projectless && !state.active) return'';
   const path = state.active?.cwd || $('#projectPath').textContent || state.config.defaultCwd;
   return path.startsWith('~') ? state.config.home+path.slice(1) : path
@@ -281,7 +281,7 @@ export function selectSkill({id, name, path, source}, match) {
   input.focus();
 }
 
-function renderContextTray() {
+export function renderContextTray() {
   const tray = $('#composerContextTray');
   tray.innerHTML = '';
   for (const mention of state.composerMentions) {
@@ -343,12 +343,12 @@ function runCommand(id) {
   if (id === 'skills') openSkills();
 }
 
-function handlePromptInput() {
+export function handlePromptInput() {
   resizePrompt();
   updateComposerAutocomplete()
 }
 
-function handlePromptKeydown(event) {
+export function handlePromptKeydown(event) {
   // Some browsers report an IME key as 229 at the composition boundary.
   if (event.isComposing || event.keyCode === 229) return;
   const {items, pending, match} = autocompleteState;
@@ -413,7 +413,7 @@ export function canSwitchWithAttachments(hint) {
   return false;
 }
 
-function beginComposerDraft() {
+export function beginComposerDraft() {
   composerDraftId++;
   if (state.composerMentions.some(incompleteAttachment)) {
     state.composerMentions.filter(incompleteAttachment).forEach(releaseUpload);
@@ -435,7 +435,7 @@ function connectionBlockReason() {
   return '';
 }
 
-function syncAttachmentUploadControls() {
+export function syncAttachmentUploadControls() {
   const incomplete = state.composerMentions.filter(incompleteAttachment);
   const uploading = incomplete.some(item => !item.error);
   const blocked = !!connectionBlockReason();
@@ -552,7 +552,7 @@ function turnOptions(cwd) {
   return {...policy, ...features.plan?.turnOptions()};
 }
 
-async function compactThread() {
+export async function compactThread() {
   const origin = state, threadId = state.active?.id;
   const current = () => origin === state && threadId === state.active?.id;
   const reason = connectionBlockReason() || compactBlockReason();
@@ -569,7 +569,7 @@ async function compactThread() {
   }
 }
 
-function submitPrompt(event) {
+export function submitPrompt(event) {
   event.preventDefault();
   // 只有明确操作“停止”按钮才中断任务。输入框回车和消息重放只能发送。
   const button = $('#sendButton');
@@ -816,15 +816,3 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
 }
 
 $('#insertNow').onclick = () => sendDraft({insert: true});
-
-export {
-  currentComposerCwd,
-  beginComposerDraft,
-  closeComposerAutocomplete,
-  compactThread,
-  handlePromptInput,
-  handlePromptKeydown,
-  renderContextTray,
-  submitPrompt,
-  syncAttachmentUploadControls
-};

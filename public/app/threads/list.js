@@ -25,7 +25,9 @@ const ACTIVE_THREAD_STORAGE_KEY = storageKey('easy-baton-active-thread');
 const THREAD_LEFT_AT_KEY = storageKey('easy-baton-thread-left-at');
 const THREAD_RESTORE_MS = 5 * 60_000;
 // 当前标签页的会话和草稿始终一起切换，断线重连时不采用其他窗口的新选择。
-let rememberedThreadId, leftAt, expiredThreadId;
+export let rememberedThreadId;
+let leftAt;
+let expiredThreadId;
 function readThreadSelection() {
   rememberedThreadId = tabSelection.getItem(ACTIVE_THREAD_STORAGE_KEY);
   leftAt = Number(tabSelection.getItem(THREAD_LEFT_AT_KEY));
@@ -134,7 +136,7 @@ export function setAgentThreadTarget(threadId) {
   rememberActiveThread(threadId);
 }
 
-function clearConversationRuntime({keepPanel = false} = {}) {
+export function clearConversationRuntime({keepPanel = false} = {}) {
   if (!keepPanel) {
     if (!$('#sideChatPanel').hidden) setSidePanelOpen(false);
     else features.sideChat?.dispose();
@@ -156,7 +158,7 @@ function clearConversationRuntime({keepPanel = false} = {}) {
   renderSideTasks()
 }
 
-function rememberActiveThread(id, remember = true) {
+export function rememberActiveThread(id, remember = true) {
   if (state.resumePosition?.threadId !== id) state.resumePosition = null;
   expiredThreadId = null;
   rememberedThreadId = id;
@@ -193,7 +195,7 @@ export async function restoreLastThread() {
   }
 }
 
-function startNewTask({cwd, groupId} = {}) {
+export function startNewTask({cwd, groupId} = {}) {
   if (!canSwitchWithAttachments()) return;
   const wasReading = Boolean(state.active || $('#conversation').getAttribute('aria-busy') === 'true');
   setMobileSidebarOpen(false);
@@ -223,7 +225,7 @@ function startNewTask({cwd, groupId} = {}) {
   $('#prompt').focus()
 }
 
-function titleOf(t) {
+export function titleOf(t) {
   return (t.name || t.preview || '未命名任务').replace(/\s+/g, ' ').trim().slice(0, 110)
 }
 
@@ -280,12 +282,12 @@ export function updateThreadName(id, name) {
   renderThreads();
 }
 
-function shortPath(path = '') {
+export function shortPath(path = '') {
   const home = state.config.home;
   return home && path.startsWith(home) ? '~'+path.slice(home.length) : path
 }
 
-function withSidebarProject(thread) {
+export function withSidebarProject(thread) {
   if (!thread.projectId && (thread.projectless || thread.workspaceKind === 'projectless')) return {...thread, sidebarProject: undefined};
   if (thread.sidebarProject) return thread;
   for (const row of state.threads.values()) {
@@ -295,7 +297,7 @@ function withSidebarProject(thread) {
   return thread;
 }
 
-function addStartedThread(thread) {
+export function addStartedThread(thread) {
   const current = state.threads.get(thread.id);
   const started = withSidebarProject({...current, ...thread});
   if (current) state.threads.set(thread.id, started);
@@ -325,7 +327,7 @@ function workspaceKey(path) {
   return cwd;
 }
 
-function currentSidebarProjectKey() {
+export function currentSidebarProjectKey() {
   if (state.config.team) return groupKey(currentFolder().id);
   if (state.active) return sidebarProjectKey(state.active);
   if (state.projectless) return '__tasks__';
@@ -361,7 +363,7 @@ function saveWorkspaceVisibility(key, label) {
   return true;
 }
 
-function restoreSelectedWorkspace(path) {
+export function restoreSelectedWorkspace(path) {
   if (removedWorkspaces.size) saveWorkspaceVisibility(workspaceKey(path), null);
 }
 
@@ -408,7 +410,7 @@ function workspaceActions(group, label) {
   return [create, remove];
 }
 
-function renderRemovedWorkspaces() {
+export function renderRemovedWorkspaces() {
   const section = $('#removedWorkspaces'), list = $('#removedWorkspaceList');
   section.hidden = !removedWorkspaces.size;
   list.replaceChildren();
@@ -440,7 +442,7 @@ function removeFromSidebar(id) {
   void refreshThreadList();
 }
 
-async function archiveThread(thread) {
+export async function archiveThread(thread) {
   if (!state.config.capabilities.archive) return;
   const id = thread.id;
   if (state.active?.id === id && !canSwitchWithAttachments()) return;
@@ -459,7 +461,7 @@ async function archiveThread(thread) {
   }
 }
 
-async function deleteThread(thread) {
+export async function deleteThread(thread) {
   if (!state.config.capabilities.deleteThread || !thread?.id) return;
   const {id} = thread;
   if (state.active?.id === id && !canSwitchWithAttachments()) return;
@@ -585,7 +587,7 @@ export function refreshSidebarActivity(threadId, resolvedFlag) {
   syncSidebarActivity(threadId, thread?.status);
 }
 
-function updateSidebarThreadActivity(method, params) {
+export function updateSidebarThreadActivity(method, params) {
   const threadId = params.threadId || state.active?.id;
   if (!threadId) return;
   const turnId = params.turn?.id;
@@ -763,7 +765,7 @@ function fillGroupRows(group, compact, {heading, threadsNode, activity}) {
   showOlder(fullThreadLists.has(group.key));
 }
 
-function renderThreads() {
+export function renderThreads() {
   syncGroupControl();
   renderQueue();
   const list = $('#threadList');
@@ -847,7 +849,7 @@ function renderThreads() {
   restore?.focus({preventScroll: true});
 }
 
-function renderHeader() {
+export function renderHeader() {
   const t = state.active;
   if (!t) return;
   renderThreadTitle();
@@ -855,29 +857,9 @@ function renderHeader() {
   refreshComposerPlaceholder();
 }
 
-function showEmpty() {
+export function showEmpty() {
   const root = $('#conversation');
   if (root.querySelector('[data-notice=pending]') && root.getAttribute('aria-busy') === 'true') return;
   const project = state.projectless ? null : (state.workspaceContext?.project || $('#projectName').textContent?.trim());
   root.innerHTML = `<div class="empty-state" id="emptyState">${brandMark('empty-brand-mark')}<h1>${project ? `我能为 ${escapeHtml(project)} 做些什么？`: '我能帮你做些什么？'}</h1></div>`
 }
-
-export {
-  archiveThread,
-  deleteThread,
-  rememberedThreadId,
-  addStartedThread,
-  clearConversationRuntime,
-  currentSidebarProjectKey,
-  rememberActiveThread,
-  renderHeader,
-  renderRemovedWorkspaces,
-  renderThreads,
-  restoreSelectedWorkspace,
-  shortPath,
-  showEmpty,
-  startNewTask,
-  titleOf,
-  updateSidebarThreadActivity,
-  withSidebarProject
-};

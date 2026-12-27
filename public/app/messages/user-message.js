@@ -1,7 +1,7 @@
 import { icon as uiIcon, iconSvg } from "../ui/icons.js";
 import { createButton, element, toast } from "../ui/context.js";
 
-export async function copyText(text, button) {
+async function copyText(text, button) {
   if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text);
   // 局域网 HTTP 页面可能没有 Clipboard API。
   const focused = document.activeElement;

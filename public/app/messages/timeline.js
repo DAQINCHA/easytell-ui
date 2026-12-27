@@ -21,7 +21,7 @@ import {
 } from "./activity.js";
 import { $, element, scrollBottom, state } from "../ui/context.js";
 
-function ensureTurnTimeline(turnId, root = $('#conversation')) {
+export function ensureTurnTimeline(turnId, root = $('#conversation')) {
   let turn = state.turns.get(turnId);
   if (turn?.isConnected) return turn;
   turn = element('article', 'turn assistant-turn native-turn-timeline');
@@ -41,14 +41,14 @@ function formatWorkedDuration(durationMs) {
   return rest ? `${minutes} 分钟 ${rest} 秒`: `${minutes} 分钟`
 }
 
-function turnDurationMs(turn = {}) {
+export function turnDurationMs(turn = {}) {
   if (Number.isFinite(turn.durationMs)) return turn.durationMs;
   if (Number.isFinite(turn.startedAt) && Number.isFinite(turn.completedAt)) return Math.max(0, (turn.completedAt-turn.startedAt)*1000);
   if (Number.isFinite(turn.startedAtMs) && Number.isFinite(turn.completedAtMs)) return Math.max(0, turn.completedAtMs-turn.startedAtMs);
   return undefined
 }
 
-function syncWorkedForDivider(turnId, durationMs) {
+export function syncWorkedForDivider(turnId, durationMs) {
   const turn = state.turns.get(turnId), divider = state.dividers.get(turnId);
   if (!turn || !divider) return;
   if (Number.isFinite(durationMs)) turn.dataset.durationMs = String(durationMs);
@@ -118,7 +118,7 @@ export function syncTurnError(turn, root = $('#conversation')) {
   note.textContent = uiError(message);
 }
 
-function renderTurn(turn, root = $('#conversation'), preserveItems = null, previousTurn) {
+export function renderTurn(turn, root = $('#conversation'), preserveItems = null, previousTurn) {
   if (turn.items?.length) clearTurnPlaceholder(root);
   const stream = state.turns.get(turn.id)?.querySelector('.turn-event-stream');
   const events = stream ? new Set() : null;
@@ -261,15 +261,15 @@ function placeAgentMessage(el, item, timeline) {
   if (el.parentElement !== slot) slot.append(el)
 }
 
-function imageCwd(item = {}) {
+export function imageCwd(item = {}) {
   return item.cwd || state.active?.cwd || state.config.defaultCwd || '.'
 }
 
-function renderSideTasks() {
+export function renderSideTasks() {
   features.subagents?.renderSideTasks();
 }
 
-function upsertItem(item, turnId, root = $('#conversation'), changed = null, steering) {
+export function upsertItem(item, turnId, root = $('#conversation'), changed = null, steering) {
   const capabilities = state.config.capabilities;
   if (item.type === 'imageGeneration' && !capabilities.generatedImages) return;
   if (item.type === 'fileChange' && !capabilities.review) return;
@@ -391,13 +391,3 @@ function upsertItem(item, turnId, root = $('#conversation'), changed = null, ste
   if (live) scrollBottom();
   return row || el;
 }
-
-export {
-  ensureTurnTimeline,
-  imageCwd,
-  renderSideTasks,
-  renderTurn,
-  syncWorkedForDivider,
-  turnDurationMs,
-  upsertItem
-};

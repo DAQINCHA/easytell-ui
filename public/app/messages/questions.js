@@ -7,7 +7,7 @@ import { clearPendingBanner, notifyPending } from "../ui/notifications.js";
 import { refreshSidebarActivity } from "../threads/list.js";
 
 // 暂停等待的计划提问和不中断任务的提问使用相同的控件，提交途径不同。
-export function questionForm(questions, submit, showError = toast) {
+export function questionForm(questions, submit) {
   const form = element('form', 'question-card');
   const single = questions.length === 1;
   const send = document.createElement('button');
@@ -88,7 +88,7 @@ export function questionForm(questions, submit, showError = toast) {
       form.removeAttribute('aria-busy');
       for (const {field} of fields) field.disabled = false;
       update();
-      showError(error.message);
+      toast(error.message);
     }
   };
   return form;

@@ -12,7 +12,7 @@ import { markThreadSeen, shortPath } from "../threads/list.js";
 import { renderSideTasks } from "../messages/timeline.js";
 
 let sidePanelReturnFocus = null;
-const browserState = {history: [], index: -1, loadTimer: null, loadRequest: 0};
+export const browserState = {history: [], index: -1, loadTimer: null, loadRequest: 0};
 
 function overlayPanelsEnabled() {
   return matchMedia('(max-width:1200px)').matches
@@ -123,7 +123,7 @@ function restorePanelFocus(panel, target) {
   if (overlayPanelsEnabled() && target?.isConnected) requestAnimationFrame(() => target.focus())
 }
 
-function syncOverlayPanelMode() {
+export function syncOverlayPanelMode() {
   syncPanelWidths();
   const panel = $('#sidePanel');
   const modal = overlayPanelsEnabled() && !panel.hidden;
@@ -169,7 +169,7 @@ function finishBrowserLoad(requestId) {
   setBrowserStatus('已加载。如果页面空白，网站可能禁止嵌入。', 'loaded')
 }
 
-function navigateBrowser(value, {push = true} = {}) {
+export function navigateBrowser(value, {push = true} = {}) {
   const result = normalizeBrowserUrl(value);
   if (result.error) {
     showBrowserNotice('网址无效', result.error);
@@ -203,7 +203,7 @@ function navigateBrowser(value, {push = true} = {}) {
   return true
 }
 
-function moveBrowserHistory(delta) {
+export function moveBrowserHistory(delta) {
   const next = browserState.index+delta;
   if (next < 0 || next >= browserState.history.length) return;
   browserState.index = next;
@@ -222,7 +222,7 @@ function openBrowserPanel() {
   if (browserState.index < 0 && !overlayPanelsEnabled()) requestAnimationFrame(() => $('#browserUrl').focus())
 }
 
-function setSidePanelView(view, title) {
+export function setSidePanelView(view, title) {
   const launcher = view === 'launcher', review = view === 'review', files = view === 'files', browser = view === 'browser', sideTask = view === 'side-task';
   const sideChat = view === 'side-chat';
   $('#sideChatPanel').hidden = !sideChat;
@@ -248,7 +248,7 @@ function setSidePanelView(view, title) {
   if (overlayPanelsEnabled() && document.body.classList.contains('side-panel-open')) requestAnimationFrame(() => $('#closeSidePanel').focus())
 }
 
-function openReviewPanel(review = null) {
+export function openReviewPanel(review = null) {
   if (!state.config.capabilities.review) return;
   state.activeReview = review || [...state.turnDiffs.values()].at(-1) || state.activeReview;
   setSidePanelOpen(true, false);
@@ -305,7 +305,7 @@ async function loadFileTreeLevel(container, root, path, signal) {
   }
 }
 
-function renderSideFiles(force = false) {
+export function renderSideFiles(force = false) {
   if ($('#filesPanel').hidden || $('#sidePanel').hidden) return;
   const root = state.active
   ? (state.active.projectless ? null : state.active.cwd)
@@ -325,7 +325,7 @@ function renderSideFiles(force = false) {
   loadFileTreeLevel(tree, root, root, sideFilesController.signal);
 }
 
-function openUtilityPanel(kind) {
+export function openUtilityPanel(kind) {
   if (kind === 'side-task' && !state.config.capabilities.subagents) return;
   if (kind === 'side-chat') return features.sideChat?.openSideChat();
   if (kind === 'browser') {
@@ -341,7 +341,7 @@ function openUtilityPanel(kind) {
   setSidePanelView(kind, title);
 }
 
-function setSidePanelOpen(open, reset = true) {
+export function setSidePanelOpen(open, reset = true) {
   const panel = $('#sidePanel'), trigger = $('#toggleSidePanel'), wasOpen = !panel.hidden;
   panel.inert = !open;
   if (open) {
@@ -368,7 +368,7 @@ function setSidePanelOpen(open, reset = true) {
   }
 }
 
-function closeImageViewer() {
+export function closeImageViewer() {
   const dialog = $('#imageViewer');
   if (dialog.open) dialog.close()
 }
@@ -401,7 +401,7 @@ export function resetAgentPanels() {
   syncSidebar();
 }
 
-function openImageViewer(source, title = '图片', path = '') {
+export function openImageViewer(source, title = '图片', path = '') {
   const dialog = $('#imageViewer'), image = $('#imageViewerImage');
   state.imageViewerReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   $('#imageViewerTitle').textContent = title || '图片';
@@ -456,7 +456,7 @@ function showFilePreviewText(container, text, lineStart, lineEnd) {
   mark.scrollIntoView({block: 'center'});
 }
 
-async function openFilePreview(link) {
+export async function openFilePreview(link) {
   const url = URL.canParse(link.dataset.filePreview, location.origin) ? new URL(link.dataset.filePreview, location.origin) : null;
   if (!url) return;
   if (url.origin !== location.origin || url.pathname !== '/api/files/download') return;
@@ -609,7 +609,7 @@ function bindMobileKeyboard() {
   app.addEventListener('focusout', schedule);
 }
 
-function setSidebarOpen(open) {
+export function setSidebarOpen(open) {
   const root = document.documentElement;
   if (root.classList.contains('mobile-device')) {
     const field = document.activeElement;
@@ -630,7 +630,7 @@ function setSidebarOpen(open) {
 }
 
 // 选择会话、打开面板时只收起手机抽屉，保留电脑上的开合状态。
-function setMobileSidebarOpen(open) {
+export function setMobileSidebarOpen(open) {
   if (document.documentElement.classList.contains('mobile-device')) setSidebarOpen(open);
 }
 
@@ -726,7 +726,7 @@ $('#sidebarBackdrop').onclick = () => setMobileSidebarOpen(false);
 window.addEventListener('easy-baton:layout-change', syncSidebar);
 syncSidebar();
 
-function setSidebarSearchOpen(open) {
+export function setSidebarSearchOpen(open) {
   const panel = $('#sidebarSearchPanel'), input = $('#threadSearch');
   panel.hidden = !open;
   $('#sidebarSearchButton').setAttribute('aria-expanded', String(open));
@@ -740,21 +740,3 @@ function setSidebarSearchOpen(open) {
     input.dispatchEvent(new Event('input'));
   }
 }
-
-export {
-  browserState,
-  closeImageViewer,
-  moveBrowserHistory,
-  navigateBrowser,
-  openFilePreview,
-  openImageViewer,
-  openReviewPanel,
-  openUtilityPanel,
-  renderSideFiles,
-  setMobileSidebarOpen,
-  setSidebarOpen,
-  setSidePanelOpen,
-  setSidePanelView,
-  setSidebarSearchOpen,
-  syncOverlayPanelMode
-};

@@ -60,7 +60,7 @@ export function turnSettingsBlockReason() {
   return '';
 }
 
-function renderModels(options) {
+export function renderModels(options) {
   const threadId = modelThreadId();
   const shared = state.modelWrites.get(threadId)?.preference ?? state.threadModels.get(threadId);
   const {model, effort, efforts, migrate} = modelPreferences().load(state.models, threadId, {...options, shared});
@@ -152,7 +152,7 @@ async function chooseModel(model) {
   if (selected === selectedModel() && threadId === modelThreadId()) saveThreadModel(threadId, {manual: true});
 }
 
-function syncModelLabel() {
+export function syncModelLabel() {
   const model = selectedModel();
   const compact = document.documentElement.classList.contains('mobile-device');
   $('#modelLabel').textContent = modelDisplay(model, compact);
@@ -178,7 +178,7 @@ export function updateContextUsage(threadId, tokenUsage) {
   if (threadId === state.active?.id) renderContextUsage();
 }
 
-function renderContextUsage() {
+export function renderContextUsage() {
   const indicator = $('#contextUsage');
   const threadId = state.active?.id;
   const usage = state.tokenUsage.get(threadId);
@@ -255,18 +255,18 @@ function chooseEffort(value) {
 
 $('#effortSelect').onchange = event => chooseEffort(event.target.value);
 
-function openModelMenu(view = 'main') {
-  if (view === 'models') renderModelSubmenu(); else renderModelMenuMain();
+export function openModelMenu() {
+  renderModelMenuMain();
   $('#modelMenu').hidden = false;
   $('#modelButton').setAttribute('aria-expanded', 'true')
 }
 
-function toggleModelMenu() {
+export function toggleModelMenu() {
   const menu = $('#modelMenu');
   if (menu.hidden) openModelMenu(); else closeModelMenu()
 }
 
-function closeModelMenu() {
+export function closeModelMenu() {
   const menu = $('#modelMenu');
   menu.hidden = true;
   $('#modelButton').setAttribute('aria-expanded', 'false')
@@ -284,18 +284,3 @@ export const permissionTurnPolicy = cwd => permissionPolicy()?.permissionTurnPol
 export const loadPermissionProfiles = options => features.permissions?.loadPermissionProfiles(options);
 export const syncPermissionControl = () => features.permissions?.syncPermissionControl();
 export const closePermissionMenu = () => features.permissions?.closePermissionMenu();
-export const togglePermissionMenu = () => features.permissions?.togglePermissionMenu();
-export const setPermissionMode = mode => features.permissions?.setPermissionMode(mode);
-export const setPermissionProfiles = profiles => features.permissions?.setPermissionProfiles(profiles);
-export const selectedPermission = () => features.permissions?.selectedPermission();
-export const renderPermissionMenu = () => features.permissions?.renderPermissionMenu();
-
-export {
-  closeModelMenu,
-  openModelMenu,
-  renderContextUsage,
-  renderModelMenuMain,
-  renderModels,
-  syncModelLabel,
-  toggleModelMenu
-};

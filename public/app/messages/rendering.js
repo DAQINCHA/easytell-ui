@@ -204,7 +204,7 @@ function imageResult(value) {
   return source.length <= 8192 && isImageReference(source) ? source : "";
 }
 
-export function itemImageReferences(item = {}) {
+function itemImageReferences(item = {}) {
   const references = [];
   const seen = new Set();
   const add = (value, title = "", fallback = "") => {
@@ -280,5 +280,3 @@ export function renderFileMarkdown(source) {
     link: (href, label, image) => image ? label : externalLink(href, label, false),
   });
 }
-
-export { escapeHtml };

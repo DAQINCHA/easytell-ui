@@ -3,7 +3,7 @@ import { sharedMedia } from '../../shared/shared-media.js';
 
 const MAX_CANDIDATES = 16;
 
-export function mediaPathsInText(text, kind, literal = false) {
+function mediaPathsInText(text, kind, literal = false) {
   const accepts = kind === 'image' ? isImageReference : isVideoPath;
   const paths = new Set();
   function add(value) {

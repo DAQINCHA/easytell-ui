@@ -1,5 +1,5 @@
 // Cosmetic feedback must never own navigation, focus, scrolling or data delivery.
-export const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const scenes = new Map();
 const busy = new WeakMap();
 

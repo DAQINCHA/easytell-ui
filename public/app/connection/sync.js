@@ -14,7 +14,13 @@ import { ensureTurnTimeline, renderTurn } from "../messages/timeline.js";
 const ACTIVE_THREAD_SYNC_ACTIVE_MS = 10_000, ACTIVE_THREAD_SYNC_IDLE_MS = 30_000, THREAD_LIST_POLL_MS = 30_000;
 const threadListRequests = createLatestRequestGate();
 let olderFolderThreads = null;
-let activeThreadSyncTimer = null, activeThreadSyncGeneration = 0, activeThreadSyncPromise = null, activeThreadSyncPromiseGeneration = -1, activeThreadSyncSignature = '', threadListTimer = null, threadListInFlight = false;
+export let activeThreadSyncTimer = null;
+export let activeThreadSyncGeneration = 0;
+let activeThreadSyncPromise = null;
+let activeThreadSyncPromiseGeneration = -1;
+let activeThreadSyncSignature = '';
+export let threadListTimer = null;
+let threadListInFlight = false;
 
 function threadSummarySignature(threads) {
   return JSON.stringify(Array.from(threads.values(), thread => [thread.id, thread.updatedAt, titleOf(thread), thread.status, thread.cwd, thread.sidebarProject]))
@@ -26,7 +32,7 @@ export function invalidateThreadSummaries() {
   olderFolderThreads = null;
 }
 
-async function loadThreadSummaries({reuseOlder = false} = {}) {
+export async function loadThreadSummaries({reuseOlder = false} = {}) {
   const request = threadListRequests.next();
   const order = {sortKey: 'updated_at', sortDirection: 'desc'};
   const result = await rpc('thread/list', {...order, limit: 50});
@@ -71,12 +77,12 @@ function applyThreadSummaries(listed, older) {
   if (changed || previousKey !== currentSidebarProjectKey()) renderThreads();
 }
 
-function scheduleThreadListRefresh(delay = THREAD_LIST_POLL_MS) {
+export function scheduleThreadListRefresh(delay = THREAD_LIST_POLL_MS) {
   clearTimeout(threadListTimer);
   if (!document.hidden && state.connected) threadListTimer = setTimeout(refreshThreadList, delay, {reuseOlder: delay > 0})
 }
 
-async function refreshThreadList(options) {
+export async function refreshThreadList(options) {
   if (threadListInFlight) {
     scheduleThreadListRefresh(1000);
     return
@@ -90,12 +96,12 @@ async function refreshThreadList(options) {
   }
 }
 
-function refreshThreadsSoon({historyChanged = false} = {}) {
+export function refreshThreadsSoon({historyChanged = false} = {}) {
   if (historyChanged) olderFolderThreads = null;
   scheduleThreadListRefresh(600)
 }
 
-function resetActiveThreadSync() {
+export function resetActiveThreadSync() {
   finishConversationRead();
   activeThreadSyncGeneration++;
   state.recovering = false;
@@ -113,7 +119,7 @@ export function recoverActiveThread() {
   scheduleActiveThreadSync(0);
 }
 
-function scheduleActiveThreadSync(delay = ACTIVE_THREAD_SYNC_IDLE_MS, openingTurn) {
+export function scheduleActiveThreadSync(delay = ACTIVE_THREAD_SYNC_IDLE_MS, openingTurn) {
   clearTimeout(activeThreadSyncTimer);
   if (!state.active) return;
   if (!document.hidden && state.connected) activeThreadSyncTimer = setTimeout(syncActiveThread, delay, openingTurn)
@@ -147,11 +153,11 @@ async function latestThreadTurn(threadId, openingTurn, page) {
   }
 }
 
-function activeTurnId() {
+export function activeTurnId() {
   return $('#sendButton')?.dataset.turnId || ''
 }
 
-function syncComposerSubmitState() {
+export function syncComposerSubmitState() {
   renderQueue();
   const button = $('#sendButton');
   if (!button) return;
@@ -166,7 +172,7 @@ function syncComposerSubmitState() {
   syncAttachmentUploadControls()
 }
 
-function syncTurnWorkingIndicator() {
+export function syncTurnWorkingIndicator() {
   const root = $('#conversation'), current = root.querySelector('.turn-working');
   const turnId = state.connected ? activeTurnId() : '';
   const previousTurn = current?.closest('[data-turn-id]');
@@ -181,7 +187,7 @@ function syncTurnWorkingIndicator() {
   turn.append(indicator);
 }
 
-function setActiveTurnId(turnId = '') {
+export function setActiveTurnId(turnId = '') {
   const button = $('#sendButton');
   if (!button) return;
   button.dataset.turnId = turnId || '';
@@ -190,13 +196,13 @@ function setActiveTurnId(turnId = '') {
   syncTurnWorkingIndicator()
 }
 
-function syncTurnRuntime(turn) {
+export function syncTurnRuntime(turn) {
   restoreQuestions(turn);
   const active = turn?.status === 'inProgress';
   if (active) setActiveTurnId(turn.id); else if (activeTurnId() === turn?.id) setActiveTurnId('')
 }
 
-function syncTurnSnapshot(turn, threadId = state.active?.id) {
+export function syncTurnSnapshot(turn, threadId = state.active?.id) {
   if (!turn || !threadId || threadId !== state.active?.id) return false;
   const root = $('#conversation'), nearBottom = nearConversationBottom(root), turns = state.active.turns || [], index = turns.at(-1)?.id === turn.id ? turns.length-1 : turns.findIndex(existing => existing.id === turn.id);
   const previousTurn = index < 0 ? turns.at(-1) : turns[index - 1];
@@ -279,7 +285,7 @@ async function runActiveThreadSync(openingTurn) {
   }
 }
 
-function resizePrompt() {
+export function resizePrompt() {
   scheduleDraftSave();
   const e = $('#prompt');
   e.style.height = 'auto';
@@ -287,7 +293,7 @@ function resizePrompt() {
   syncComposerSubmitState()
 }
 
-function scrollOpenedThreadToBottom() {
+export function scrollOpenedThreadToBottom() {
   const root = $('#conversation'), generation = activeThreadSyncGeneration, apply = () => {
     if (generation === activeThreadSyncGeneration) root.scrollTop = root.scrollHeight
   };
@@ -296,24 +302,3 @@ function scrollOpenedThreadToBottom() {
     requestAnimationFrame(apply)
   })
 }
-
-export {
-  resizePrompt,
-  scrollOpenedThreadToBottom,
-  activeThreadSyncGeneration,
-  activeThreadSyncTimer,
-  activeTurnId,
-  loadThreadSummaries,
-  refreshThreadList,
-  refreshThreadsSoon,
-  resetActiveThreadSync,
-  scheduleActiveThreadSync,
-  scheduleThreadListRefresh,
-  setActiveTurnId,
-  syncActiveThread,
-  syncComposerSubmitState,
-  syncTurnRuntime,
-  syncTurnSnapshot,
-  syncTurnWorkingIndicator,
-  threadListTimer
-};

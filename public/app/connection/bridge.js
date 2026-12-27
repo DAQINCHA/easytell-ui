@@ -6,7 +6,6 @@ import { updateTeamWorkspaces } from '../workspace/team-groups.js';
 import { captureDraft } from '../composer/drafts.js';
 import { discardSentDrafts, renderQueue, syncCompactHint } from "../composer/queue.js";
 import { createBridgeError } from "../../shared/bridge-errors.js";
-import { filterAppModels } from "../ui/core.js";
 import { beginPending, endPending } from "../ui/motion.js";
 import { $, state, toast } from "../ui/context.js";
 import { onNotification, onServerRequest, resolveServerRequest } from "./events.js";
@@ -20,21 +19,6 @@ import {
   syncTurnWorkingIndicator
 } from "./sync.js";
 import { refreshSidebarActivity, renderThreads, restoreLastThread } from "../threads/list.js";
-
-async function postBridge(path, payload, signal) {
-  const origin = config;
-  const response = await agentFetch(path, {
-    method: 'POST',
-    headers: {'content-type': 'application/json'},
-    body: JSON.stringify(payload),
-    cache: 'no-store',
-    signal,
-  });
-  const data = await response.json();
-  if (origin !== config) throw new DOMException('已切换 Agent', 'AbortError');
-  if (!response.ok || data.type === 'rpc/error') throw createBridgeError(data.error, data.code);
-  return data;
-}
 
 let retryTimer;
 
@@ -60,7 +44,7 @@ function connectionLost() {
   syncTurnWorkingIndicator();
 }
 
-function connect() {
+export function connect() {
   clearTimeout(retryTimer);
   state.events?.close();
   const events = new EventSource(apiPath('/api/events'));
@@ -114,28 +98,39 @@ $('#retryConnection').onclick = reconnect;
 export let pendingEdits = 0;
 const edits = new Set(['host/queue', 'host/library', 'host/thread/fork', 'host/thread/navigate', 'thread/archive',
   'thread/unarchive', 'thread/delete', 'thread/name/set', 'account/logout', 'turn/interrupt']);
-async function rpc(method, params = {}, signal) {
-  const editing = edits.has(method);
+async function postBridge(path, payload, signal) {
+  const origin = config;
+  const rpcRequest = path === '/api/rpc';
+  const editing = !rpcRequest || edits.has(payload.method);
   if (editing) pendingEdits++;
   try {
-    const reply = await postBridge('/api/rpc', {id: state.rpcId++, method, params}, signal);
-    if (reply.type !== 'rpc/result') throw createBridgeError('请求失败');
-    return reply.result;
+    const response = await agentFetch(path, {
+      method: 'POST',
+      headers: {'content-type': 'application/json'},
+      body: JSON.stringify(payload),
+      cache: 'no-store',
+      signal,
+    });
+    const data = await response.json();
+    if (origin !== config) throw new DOMException('已切换 Agent', 'AbortError');
+    if (!response.ok || data.type === 'rpc/error') throw createBridgeError(data.error, data.code);
+    if (!rpcRequest) return data;
+    if (data.type !== 'rpc/result') throw createBridgeError('请求失败');
+    return data.result;
   } finally {
     if (editing) pendingEdits--;
   }
 }
 
-async function respondToAgent(requestId, result, error) {
-  pendingEdits++;
-  try {
-    return await postBridge('/api/respond', {requestId, result, error});
-  } finally {
-    pendingEdits--;
-  }
+export function rpc(method, params = {}, signal) {
+  return postBridge('/api/rpc', {id:state.rpcId++, method, params}, signal);
 }
 
-const pendingApprovals = new Map();
+export function respondToAgent(requestId, result) {
+  return postBridge('/api/respond', {requestId, result});
+}
+
+export const pendingApprovals = new Map();
 
 function reconcileApprovals(requests) {
   const current = new Set(requests.map(req => req.id));
@@ -236,7 +231,7 @@ function handle(message) {
   if (message.type === 'agent/request') onServerRequest(message.payload);
 }
 
-function setStatus(kind, text) {
+export function setStatus(kind, text) {
   $('#agentPicker').dataset.status = kind;
   if (!config.activityFeed) $('#agentPicker').title = text;
   syncCompactHint();
@@ -249,10 +244,10 @@ function setStatus(kind, text) {
   $('#statusText').textContent = text || kind;
 }
 
-async function loadInitial(refreshAccount = false) {
+async function loadInitial() {
   const origin = config;
   const events = state.events;
-  loadAccount(refreshAccount);
+  loadAccount();
   const permissions = loadPermissionProfiles({refresh: true});
   const restore = restoreLastThread();
   const list = $('#threadList'), modelButton = $('#modelButton');
@@ -274,7 +269,7 @@ async function loadInitial(refreshAccount = false) {
       }).finally(finishList),
       rpc('model/list', {limit: 200, cwd:config.defaultCwd}).then(result => {
         if (origin !== config || events !== state.events) return;
-        state.models = filterAppModels(result.data || []);
+        state.models = Array.isArray(result.data) ? result.data : [];
         renderModels();
       }).finally(() => {
         finishModels();
@@ -286,5 +281,3 @@ async function loadInitial(refreshAccount = false) {
     if (origin === config && events === state.events) toast(e.message);
   }
 }
-
-export { connect, loadInitial, pendingApprovals, respondToAgent, rpc, setStatus };

@@ -3,7 +3,7 @@ import { icon as uiIcon } from "./icons.js";
 import { escapeHtml as html } from "../messages/markdown.js";
 import { formatAge, uiError } from "./i18n.js";
 
-const $ = (s) => document.querySelector(s);
+export const $ = (s) => document.querySelector(s);
 const initialState = () => ({
   library: {pins: [], branches: [], templates: []},
   queues: new Map(),
@@ -48,7 +48,7 @@ const initialState = () => ({
   config
 });
 
-let state = initialState();
+export let state = initialState();
 
 export function resetAgentState() {
   const {templates} = state.library;
@@ -56,7 +56,7 @@ export function resetAgentState() {
   state.library.templates = templates;
 }
 
-const icons = {
+export const icons = {
   chevron: uiIcon('chevronRight', 'activity-chevron'),
   terminal: uiIcon('terminal'),
   file: uiIcon('file'),
@@ -68,7 +68,7 @@ export function hasComposerInput() {
     state.composerMentions.some(item => item.source === 'skill' || item.source === 'attachment');
 }
 
-function scrollBottom() {
+export function scrollBottom() {
   const origin = state, threadId = state.active?.id;
   requestAnimationFrame(() => {
     if (state !== origin || threadId !== state.active?.id) return;
@@ -77,7 +77,7 @@ function scrollBottom() {
   });
 }
 
-const escapeHtml = (value = '') => html(value);
+export const escapeHtml = (value = '') => html(value);
 
 export function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -122,7 +122,7 @@ export function editLabel(title, value, maxLength, save, label = '名称') {
   input.select();
 }
 
-function toast(text, duration = 2200) {
+export function toast(text, duration = 2200) {
   const e = $('#toast');
   e.textContent = uiError(text);
   e.classList.add('show');
@@ -130,4 +130,4 @@ function toast(text, duration = 2200) {
   toast.t = setTimeout(() => e.classList.remove('show'), duration)
 }
 
-export { toast, $, escapeHtml, formatAge, icons, scrollBottom, state };
+export { formatAge };

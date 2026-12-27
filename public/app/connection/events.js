@@ -26,7 +26,7 @@ import {
 } from "../threads/list.js";
 import { imageCwd, syncTurnError, syncWorkedForDivider, turnDurationMs, upsertItem } from "../messages/timeline.js";
 
-function onNotification(method, p) {
+export function onNotification(method, p) {
   const capabilities = state.config.capabilities;
   if (method === 'agent/editorText' || method === 'agent/notice') {
     return features.extensionUi?.onNotification(method, p);
@@ -260,7 +260,7 @@ function renderApprovalActions(card, model, answer) {
 const requestNoticeId = req => requestKey(req.params, req.id);
 
 // 本页提交、其他窗口处理、断线重连都从这里移除待办。
-function resolveServerRequest(id) {
+export function resolveServerRequest(id) {
   const req = pendingApprovals.get(id);
   if (!req) return;
   pendingApprovals.delete(id);
@@ -274,7 +274,7 @@ function resolveServerRequest(id) {
   setApprovalWaiting(entry.group, entry.itemId, next?.kind);
 }
 
-function onServerRequest(req) {
+export function onServerRequest(req) {
   const kind = requestWaitingState(req);
   if (!kind || (kind !== 'waitingOnUserInput' && !state.config.capabilities.permissions)) return;
   const p = req.params || {};
@@ -324,5 +324,3 @@ function onServerRequest(req) {
   setApprovalWaiting(group, p.itemId, kind);
   scrollBottom()
 }
-
-export { onNotification, onServerRequest, resolveServerRequest };

@@ -32,7 +32,7 @@ import { renderOpeningMessages, renderSideTasks, renderTurn } from "../messages/
 let conversationRead;
 const pendingThreadSubscriptions = new Set();
 
-async function subscribeToLoadedThread(thread) {
+export async function subscribeToLoadedThread(thread) {
   if (!thread?.id || thread.status?.type !== 'active'
   || pendingThreadSubscriptions.has(thread.id)) return;
   pendingThreadSubscriptions.add(thread.id);
@@ -63,7 +63,7 @@ function conversationNotice(message, kind) {
   return node;
 }
 
-function finishConversationRead() {
+export function finishConversationRead() {
   conversationRead?.abort();
   conversationRead = null;
   const root = $('#conversation');
@@ -271,13 +271,13 @@ function setHistoryLoading(history, loading) {
   }
 }
 
-function clearHistoryControls() {
+export function clearHistoryControls() {
   document.querySelectorAll('.history-scope').forEach(node => node.remove());
 }
 
 let historyAnchor = null;
 
-function stopHistoryAnchor() {
+export function stopHistoryAnchor() {
   historyAnchor?.observer.disconnect();
   historyAnchor = null;
 }
@@ -376,11 +376,11 @@ async function fetchOlderTurns(history) {
   }
 }
 
-function nearConversationBottom(root) {
+export function nearConversationBottom(root) {
   return root.scrollHeight - root.scrollTop - root.clientHeight < 80;
 }
 
-function resumeFollowingBeforeUpdate() {
+export function resumeFollowingBeforeUpdate() {
   if (state.readingHistory && nearConversationBottom($('#conversation'))) state.readingHistory = false;
 }
 
@@ -408,7 +408,7 @@ export function openBranch(thread) {
   scheduleActiveThreadSync();
 }
 
-async function openThread(id, fallbackSummary = null, {scrollToEnd = true, sidebarRow, metadata, position} = {}) {
+export async function openThread(id, fallbackSummary = null, {scrollToEnd = true, sidebarRow, metadata, position} = {}) {
   if (!canSwitchWithAttachments()) return false;
   if (position?.threadId !== id) position = null;
   if (!position) state.resumePosition = null;
@@ -509,13 +509,3 @@ async function openThread(id, fallbackSummary = null, {scrollToEnd = true, sideb
     if (!signal.aborted) finishConversationRead();
   }
 }
-
-export {
-  clearHistoryControls,
-  finishConversationRead,
-  nearConversationBottom,
-  openThread,
-  resumeFollowingBeforeUpdate,
-  stopHistoryAnchor,
-  subscribeToLoadedThread
-};

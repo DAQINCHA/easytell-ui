@@ -56,7 +56,7 @@ const permissionModes = {
   },
 };
 const PERMISSION_PROFILE_PREFIX = 'profile:';
-const RESERVED_PERMISSION_PROFILE_IDS = new Set(['default', 'guardian-approvals', 'full-access', 'custom']);
+const RESERVED_PERMISSION_PROFILE_IDS = new Set([...Object.keys(permissionModes), 'custom']);
 
 function permissionProfileCwd() {
   if (state.projectless) return null;
@@ -68,7 +68,7 @@ function permissionProfileId(mode = state.permissionMode) {
   return String(mode || '').startsWith(PERMISSION_PROFILE_PREFIX) ? String(mode).slice(PERMISSION_PROFILE_PREFIX.length) : null
 }
 
-function waitingForProfile() {
+export function waitingForProfile() {
   return state.config.capabilities.permissions && !state.config.team && permissionProfileId() && !permissionProfilesReady;
 }
 
@@ -107,12 +107,12 @@ function normalizePermissionMode() {
   agentStorage.setItem('easy-baton-permission-mode', 'default')
 }
 
-function selectedPermission() {
+export function selectedPermission() {
   normalizePermissionMode();
   return permissionModeDefinition() || {mode: 'default', ...permissionModes.default}
 }
 
-function setPermissionProfiles(profiles = []) {
+export function setPermissionProfiles(profiles = []) {
   const seen = new Set;
   state.permissionProfiles = (Array.isArray(profiles) ? profiles : []).flatMap(profile => {
     if (!profile || typeof profile.id !== 'string') return[];
@@ -125,7 +125,7 @@ function setPermissionProfiles(profiles = []) {
   syncPermissionControl()
 }
 
-async function loadPermissionProfiles({refresh = false} = {}) {
+export async function loadPermissionProfiles({refresh = false} = {}) {
   if (!state.config.capabilities.permissions || !state.connected || state.config.team) return;
   const cwd = permissionProfileCwd();
   if (!refresh && cwd === permissionProfilesCwd) return;
@@ -148,7 +148,7 @@ async function loadPermissionProfiles({refresh = false} = {}) {
   }
 }
 
-function permissionThreadPolicy() {
+export function permissionThreadPolicy() {
   if (!state.config.capabilities.permissions) return {};
   if (state.planMode) return {sandbox: "read-only", approvalPolicy: "never"};
   const selected = selectedPermission();
@@ -156,7 +156,7 @@ function permissionThreadPolicy() {
   return{approvalPolicy: selected.approvalPolicy, approvalsReviewer: selected.approvalsReviewer, sandbox: selected.sandbox}
 }
 
-function permissionTurnPolicy(cwd) {
+export function permissionTurnPolicy(cwd) {
   if (state.planMode) return {sandboxPolicy: {type: "readOnly", networkAccess: false}, approvalPolicy: "never", permissions: null};
   const selected = selectedPermission();
   if (selected.kind === 'profile') return{permissions: selected.profileId, approvalPolicy: null, approvalsReviewer: null};
@@ -164,7 +164,7 @@ function permissionTurnPolicy(cwd) {
   return{permissions: null, approvalPolicy: selected.approvalPolicy, approvalsReviewer: selected.approvalsReviewer, sandboxPolicy}
 }
 
-function renderPermissionMenu() {
+export function renderPermissionMenu() {
   const list = $('#permissionOptions');
   if (!list) return;
   list.innerHTML = '';
@@ -181,13 +181,13 @@ function renderPermissionMenu() {
     button.disabled = option.allowed === false;
     button.setAttribute('aria-checked', String(checked));
     const description = option.allowed === false ? '受管理设置限制，无法使用' : option.description;
-    button.innerHTML = `<span class="permission-option-icon">${icon(option.icon)}</span><span class="permission-option-copy"><strong>${escapeHtml(option.optionLabel || option.label)}</strong><small>${escapeHtml(description)}</small></span><span class="permission-option-check">${checked ? icon('check') : ''}</span>`;
+    button.innerHTML = `<span class="permission-option-icon">${icon(option.icon)}</span><span class="permission-option-copy"><strong>${escapeHtml(option.label)}</strong><small>${escapeHtml(description)}</small></span><span class="permission-option-check">${checked ? icon('check') : ''}</span>`;
     button.onclick = () => choosePermissionMode(mode);
     list.append(button)
   }
 }
 
-function syncPermissionControl() {
+export function syncPermissionControl() {
   if (!state.config.capabilities.permissions) return;
   const selected = selectedPermission();
   const current = state.planMode ? {mode: 'plan', icon: 'list', label: '计划模式'}
@@ -200,7 +200,7 @@ function syncPermissionControl() {
   renderPermissionMenu()
 }
 
-function setPermissionMode(mode) {
+export function setPermissionMode(mode) {
   if (!state.config.capabilities.permissions || !permissionModeAvailable(mode)) return;
   const selected = permissionModeDefinition(mode);
   state.permissionMode = mode;
@@ -219,13 +219,13 @@ function openPermissionMenu() {
   $('#modeButton').setAttribute('aria-expanded', 'true')
 }
 
-function closePermissionMenu() {
+export function closePermissionMenu() {
   const menu = $('#permissionMenu');
   menu.hidden = true;
   $('#modeButton').setAttribute('aria-expanded', 'false')
 }
 
-function togglePermissionMenu() {
+export function togglePermissionMenu() {
   if ($('#permissionMenu').hidden) openPermissionMenu(); else closePermissionMenu()
 }
 
@@ -238,17 +238,3 @@ function choosePermissionMode(mode) {
   }
   setPermissionMode(mode)
 }
-
-export {
-  closePermissionMenu,
-  loadPermissionProfiles,
-  permissionThreadPolicy,
-  permissionTurnPolicy,
-  renderPermissionMenu,
-  selectedPermission,
-  setPermissionMode,
-  setPermissionProfiles,
-  syncPermissionControl,
-  togglePermissionMenu,
-  waitingForProfile
-};

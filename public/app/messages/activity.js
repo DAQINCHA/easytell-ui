@@ -33,7 +33,7 @@ function setActivityGroupOpen(activity, open, persist = false) {
   if (persist && !activity.classList.contains('single')) saveExpansion(activity, open);
 }
 
-function createActivityGroup(stream, itemId, standalone = false) {
+export function createActivityGroup(stream, itemId, standalone = false) {
   const activity = element('div', 'activity-group active');
   activity.dataset.agentActivityGroup = '';
   activity.dataset.activityGroupAnchor = String(itemId || 'activity');
@@ -51,7 +51,7 @@ export function activityRow(turnId, id) {
   return row && state.turns.get(turnId)?.contains(row) ? row : null;
 }
 
-function ensureActivity(turnId, root, itemId, standalone = false) {
+export function ensureActivity(turnId, root, itemId, standalone = false) {
   const turn = ensureTurnTimeline(turnId, root), stream = turn.querySelector('.turn-event-stream');
   const existing = itemId && activityRow(turnId, itemId)?.closest('[data-agent-activity-group]');
   if (existing) return existing;
@@ -63,13 +63,13 @@ function ensureActivity(turnId, root, itemId, standalone = false) {
   return activity
 }
 
-function joinActivityText(value) {
+export function joinActivityText(value) {
   if (typeof value === 'string') return value;
   if (Array.isArray(value)) return value.filter(part => typeof part === 'string').join('\n');
   return''
 }
 
-function activityOutput(item) {
+export function activityOutput(item) {
   if (item.type === 'reasoning') return joinActivityText(item.summary).trim() || joinActivityText(item.content).trim();
   const output = item.aggregatedOutput ?? item.output?.aggregatedOutput ?? item.output;
   if (typeof output === 'string') return output;
@@ -149,7 +149,7 @@ function activityIconName(item, data = summarizeActivity(item)) {
   return'wrench'
 }
 
-function activityItemId(item) {
+export function activityItemId(item) {
   return String(item.id || item.callId || item.requestId || `${item.type}-${Date.now()}`)
 }
 
@@ -166,7 +166,7 @@ function updateCommandRowSummary(row, item, data, expanded = row.classList.conta
   if (summary) summary.textContent = commandRowSummary(item, data, expanded)
 }
 
-function updateActivitySummary(activity) {
+export function updateActivitySummary(activity) {
   const turnId = activity.closest('[data-turn-id]')?.dataset.turnId;
   const summary = activity.querySelector('.activity-summary-copy');
   if (!turnId || !summary) return;
@@ -186,7 +186,7 @@ function updateActivitySummary(activity) {
   syncWorkedForDivider(turnId);
 }
 
-function addActivity(item, activity, id = activityItemId(item)) {
+export function addActivity(item, activity, id = activityItemId(item)) {
   const data = summarizeActivity(item), turnId = activity.closest('[data-turn-id]').dataset.turnId;
   const items = state.activityItems.get(turnId) || new Map(), box = activity.querySelector('.activity-items');
   let row = activityRow(turnId, id);
@@ -251,7 +251,7 @@ function addActivity(item, activity, id = activityItemId(item)) {
   return row
 }
 
-function applyTerminalInteraction(p) {
+export function applyTerminalInteraction(p) {
   const itemId = String(p.itemId), current = state.activityItems.get(p.turnId)?.get(itemId);
   if (current?.type !== 'commandExecution') return;
   let buffer = current.terminalInputBuffer || '', commands = [];
@@ -275,14 +275,3 @@ function applyTerminalInteraction(p) {
   const actions = [...(current.commandActions || []), ...commands.map(command => ({type: 'unknown', command}))];
   upsertItem({...current, status: 'inProgress', terminalInputBuffer: buffer, commandActions: actions}, p.turnId)
 }
-
-export {
-  activityItemId,
-  activityOutput,
-  addActivity,
-  applyTerminalInteraction,
-  createActivityGroup,
-  ensureActivity,
-  joinActivityText,
-  updateActivitySummary
-};

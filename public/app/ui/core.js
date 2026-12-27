@@ -147,10 +147,6 @@ export function createModelPreferences(storage, onSaveError) {
   return {load, save, remove: id => write(threadKey(id), null)};
 }
 
-export function filterAppModels(models) {
-  return Array.isArray(models) ? [...models] : [];
-}
-
 export function resolveComposerPlaceholder({ agentName = "Agent", followUpType, isPlanModeActive } = {}) {
   if (isPlanModeActive) return "描述任务，让 " + agentName + " 制定计划…";
   if (followUpType === "cloud") return "创建本地任务并引用此云端任务";

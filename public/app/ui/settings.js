@@ -6,7 +6,7 @@ import { createLatestRequestGate } from "./core.js";
 import { rpc } from "../connection/bridge.js";
 import { $, createButton, state } from "./context.js";
 
-let accountUsageRefreshTimer;
+export let accountUsageRefreshTimer;
 
 export function resetAgentSettings() {
   closeToolsMenu();
@@ -39,11 +39,7 @@ export function toggleAccountMenu(force) {
   features.account?.toggleAccountMenu(force);
 }
 
-export function renderAccount(account) {
-  features.account?.renderAccount(account);
-}
-
-function scheduleAccountUsageRefresh() {
+export function scheduleAccountUsageRefresh() {
   if (!visibleUsageDetails() || document.hidden) return;
   clearTimeout(accountUsageRefreshTimer);
   accountUsageRefreshTimer = setTimeout(loadAccountUsage, 500);
@@ -225,5 +221,3 @@ export function initToolsMenu() {
   });
   render();
 }
-
-export { accountUsageRefreshTimer, scheduleAccountUsageRefresh };

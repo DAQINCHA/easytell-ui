@@ -14,11 +14,11 @@ import { shortPath } from "../../app/threads/list.js";
 
 export const stylesheet = new URL("./review.css", import.meta.url).href;
 
-const reviewPreferences = createReviewPreferences();
+export const reviewPreferences = createReviewPreferences();
 let reviewFrame = null;
 export let applyingPatch = false;
 
-function resetReviewState() {
+export function resetReviewState() {
   state.turnDiffs.clear();
   state.activeReview = null;
   $('#reviewTab').hidden = true;
@@ -27,11 +27,11 @@ function resetReviewState() {
   renderChanges()
 }
 
-function diffForTurn(turnId) {
+export function diffForTurn(turnId) {
   return state.turnDiffs.get(turnId) || null
 }
 
-function recordTurnReview(turnId, raw, source = 'fileChange', saved) {
+export function recordTurnReview(turnId, raw, source = 'fileChange', saved) {
   if (!state.config.capabilities.review || !turnId || (!raw && source !== 'native')) return null;
   const previous = diffForTurn(turnId);
   const review = reviewVersion(previous, raw, source, saved);
@@ -51,7 +51,7 @@ function recordTurnReview(turnId, raw, source = 'fileChange', saved) {
   return review
 }
 
-function syncTurnReviewFromItems(turnId, snapshot) {
+export function syncTurnReviewFromItems(turnId, snapshot) {
   if (diffForTurn(turnId)?.source === 'native' && !snapshot?.reviewState?.nativeDiff) return;
   const {diff, source, saved} = reviewSnapshot(snapshot, [...(state.activityItems.get(turnId)?.values() || [])]);
   if (!recordTurnReview(turnId, diff, source, saved)) scheduleReviewRender();
@@ -64,11 +64,11 @@ function scheduleReviewRender() {
   reviewFrame = requestAnimationFrame(renderChanges);
 }
 
-function saveReviewPreferences() {
+export function saveReviewPreferences() {
   agentStorage.setItem('easy-baton-review-preferences', JSON.stringify(reviewPreferences))
 }
 
-function reviewLineHtml(line) {
+export function reviewLineHtml(line) {
   if (!line) return '<div class="review-line empty"><span class="review-sign"></span><code></code></div>';
   return `<div class="review-line ${line.type}"><span class="review-sign">${line.type === 'add' ? '+' : line.type === 'delete' ? '−' : ' '}</span><code>${escapeHtml(line.text)}</code></div>`
 }
@@ -94,7 +94,7 @@ function syncReviewControls(review) {
   $('#reviewPatch').innerHTML = icon(redo ? 'redo' : 'undo')
 }
 
-function renderChanges() {
+export function renderChanges() {
   if (reviewFrame !== null) cancelAnimationFrame(reviewFrame);
   reviewFrame = null;
   const list = $('#changeList'), review = state.activeReview || [...state.turnDiffs.values()].at(-1) || null;
@@ -133,7 +133,7 @@ function renderChanges() {
   syncReviewControls(null)
 }
 
-async function applyActiveReviewPatch() {
+export async function applyActiveReviewPatch() {
   const origin = state, review = state.activeReview, threadId = state.active?.id;
   if (!state.config.capabilities.review || applyingPatch || !review?.turnId || !review.revision || !threadId) return;
   const current = () => state === origin && state.active?.id === threadId && state.activeReview === review;
@@ -192,18 +192,6 @@ export function dispose() {
   $('#changeSummary').textContent = '暂无更改';
   $('#changeCount').textContent = '0';
 }
-
-export {
-  applyActiveReviewPatch,
-  diffForTurn,
-  recordTurnReview,
-  renderChanges,
-  resetReviewState,
-  reviewLineHtml,
-  reviewPreferences,
-  saveReviewPreferences,
-  syncTurnReviewFromItems
-};
 
 function inlineFileChangeDiff(change) {
   const raw = unifiedDiffFromFileChanges([change]), review = parseUnifiedDiff(raw);
