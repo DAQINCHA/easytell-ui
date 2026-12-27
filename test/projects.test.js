@@ -1,8 +1,70 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createSidebarProjects } from "../lib/agents/codex/sidebar-projects.js";
+import { listFolders } from "../lib/workspace/folder-service.js";
+import { searchWorkspaceFiles } from "../lib/workspace/file-search.js";
+
+function workspace(t) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(),"easytell-workspace-")));
+  t.after(() => rmSync(root,{recursive:true,force:true}));
+  return root;
+}
+
+test("工作区目录排序与逐项比较相同，只看文件夹时仍正确计算可选隐藏目录", async t => {
+  const root = workspace(t), measure = process.env.EASYTELL_MEASURE==="1";
+  const count = measure ? 4000 : 40;
+  const dirs = ["案例",".plans","子目录","café","Cafe","CAFE"];
+  const ignored = new Set([".codex",".pi",".gemini"]);
+  for (const name of [...dirs,...ignored]) mkdirSync(join(root,name));
+  writeFileSync(join(root,".hidden.txt"),"");
+  for (let i=0;i<count;i++) {
+    const name = ["aa","A","剪辑","St","á"][i%5] + "-sample-" + ((i*1847)%count) + ".txt";
+    writeFileSync(join(root,name),"");
+  }
+  const names = readdirSync(root).filter(name => !ignored.has(name) && name!==".hidden.txt");
+  const sorted = names.sort((a,b) => a.localeCompare(b,undefined,{sensitivity:"base"}));
+  const rows = names => names.map(name=>({name,path:join(root,name)}));
+  const expected = rows(sorted.filter(name => !dirs.includes(name)));
+  assert.equal(expected.length,count);
+  for (const includeFiles of [false,true]) for (const includeHidden of [false,true]) {
+    const start = performance.now();
+    const result = listFolders(root,[root],{includeFiles,includeHidden});
+    const ms = performance.now()-start;
+    if (measure) t.diagnostic(JSON.stringify({count,includeFiles,includeHidden,ms}));
+    assert.equal(result.parent,null);
+    assert.equal(result.hiddenCount,1);
+    assert.deepEqual(result.folders,rows(sorted.filter(name => dirs.includes(name) && (includeHidden || !name.startsWith(".")))));
+    assert.deepEqual(result.files,includeFiles ? expected : undefined);
+  }
+  const start = performance.now();
+  const matches = await searchWorkspaceFiles(root," SaMpLe ",{allowedRoots:[root]});
+  const ms = performance.now()-start;
+  if (measure) t.diagnostic(JSON.stringify({count,searchMs:ms}));
+  const ranked = expected.map(row=>row.name).sort((a,b) => a.length-b.length || a.localeCompare(b));
+  assert.deepEqual(matches,ranked.slice(0,30).map(path => ({path,kind:"file"})));
+});
+
+test("搜索依次匹配全名、前缀、文件名、父目录，保持数量限制和隐藏目录规则", async t => {
+  const root = workspace(t);
+  for (const name of ["film",".draft","node_modules","build","other"]) {
+    mkdirSync(join(root,name));
+    writeFileSync(join(root,name,"Film.txt"),"");
+  }
+  for (const name of ["clip","Afilm","film2"]) writeFileSync(join(root,"film",name),"");
+  assert.equal(listFolders(join(root,"film"),[root]).parent,root);
+  assert.throws(() => listFolders(root,[join(root,"film")]),/outside/);
+  const expected = ["film","film/film2","film/Film.txt","other/Film.txt","film/Afilm","film/clip"];
+  for (const limit of [1,2,3,5,6,100]) {
+    const result = await searchWorkspaceFiles(root,"FiLM",{allowedRoots:[root],limit});
+    assert.deepEqual(result.map(i=>i.path),expected.slice(0,limit));
+    assert.equal(result[0].kind,"folder");
+    assert.ok(result.slice(1).every(row => row.kind==="file"));
+  }
+  await assert.rejects(searchWorkspaceFiles(root,"film",{allowedRoots:[join(root,"film")]}),/outside/);
+});
 
 const home = join(tmpdir(),"codex-fixture");
 const directory = (id,managed = true) => join(home,managed ? "worktrees" : "normal",id);
