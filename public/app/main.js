@@ -338,7 +338,16 @@ async function boot() {
     return;
   }
   $('#app').inert = false;
-  if (config.team) initTeamGroups(id => visitAgent(config.agent.id, '', id));
+  if (config.team) {
+    initTeamGroups(id => visitAgent(config.agent.id, '', id));
+  } else {
+    const button = $('#newGroup');
+    button.title = '选择新工作区';
+    button.setAttribute('aria-label', button.title);
+    button.setAttribute('aria-controls', 'folderDialog');
+    button.onclick = openFolderPicker;
+    button.hidden = false;
+  }
   startAgent();
 }
 
