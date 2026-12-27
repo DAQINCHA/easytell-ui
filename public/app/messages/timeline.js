@@ -150,7 +150,7 @@ function renderTurn(turn, root = $('#conversation'), preserveItems = null, previ
     const el = upsertItem(item, turn.id, root, changed, steering);
     if (el) events?.add(el);
   }
-  if (hasFileChanges) features.review?.syncTurnReviewFromItems(turn.id);
+  if (hasFileChanges) features.review?.syncTurnReviewFromItems(turn.id, turn);
   syncTurnError(turn, root);
   showQuestionReplies(turn.items || [], previousTurn?.items);
   features.plan?.showPlanAnswers(turn.id);
@@ -382,7 +382,7 @@ function upsertItem(item, turnId, root = $('#conversation'), changed = null, ste
       const path = ch.path || ch.filePath || '已更改的文件';
       state.changes.set(path, ch)
     }
-    if (live) features.review?.syncTurnReviewFromItems(turnId);
+    if (live) features.review?.syncTurnReviewFromItems(turnId, item);
   }
   if (item.type === 'dynamicToolCall' && item.status === 'completed' && item.filePath) {
     features.fileSummary?.addWrittenFile(state.turns.get(turnId), item, imageCwd(item));

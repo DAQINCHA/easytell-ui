@@ -3,6 +3,7 @@ import { icon } from "../../app/ui/icons.js";
 import {
   createReviewPreferences,
   parseUnifiedDiff,
+  reviewSnapshot,
   reviewVersion,
   splitDiffHunk,
   unifiedDiffFromFileChanges
@@ -30,10 +31,10 @@ function diffForTurn(turnId) {
   return state.turnDiffs.get(turnId) || null
 }
 
-function recordTurnReview(turnId, raw, source = 'fileChange') {
+function recordTurnReview(turnId, raw, source = 'fileChange', saved) {
   if (!state.config.capabilities.review || !turnId || (!raw && source !== 'native')) return null;
   const previous = diffForTurn(turnId);
-  const review = reviewVersion(previous, raw, source);
+  const review = reviewVersion(previous, raw, source, saved);
   if (review === previous) return previous;
   if (review) Object.assign(review, parseUnifiedDiff(raw), {turnId});
   if (!review?.hasChanges) {
@@ -50,12 +51,10 @@ function recordTurnReview(turnId, raw, source = 'fileChange') {
   return review
 }
 
-function syncTurnReviewFromItems(turnId) {
-  if (diffForTurn(turnId)?.source === 'native') return;
-  const items = state.activityItems.get(turnId);
-  const changes = items ? [...items.values()].flatMap(item =>
-    item?.type === 'fileChange' && Array.isArray(item.changes) ? item.changes : []) : [];
-  if (!recordTurnReview(turnId, unifiedDiffFromFileChanges(changes))) scheduleReviewRender();
+function syncTurnReviewFromItems(turnId, snapshot) {
+  if (diffForTurn(turnId)?.source === 'native' && !snapshot?.reviewState?.nativeDiff) return;
+  const {diff, source, saved} = reviewSnapshot(snapshot, [...(state.activityItems.get(turnId)?.values() || [])]);
+  if (!recordTurnReview(turnId, diff, source, saved)) scheduleReviewRender();
 }
 
 function scheduleReviewRender() {
@@ -86,12 +85,12 @@ function syncReviewControls(review) {
   $('#reviewMode').disabled = !has;
   $('#reviewWrap').disabled = !has;
   $('#reviewExpand').disabled = !has;
-  $('#reviewPatch').disabled = applyingPatch || !has || !state.active?.id || !review?.turnId;
+  $('#reviewPatch').disabled = applyingPatch || !has || !state.active?.id || !review?.turnId || !review.revision;
   $('#reviewMode').title = reviewPreferences.mode === 'unified' ? '切换到并排差异' : '切换到统一差异';
   $('#reviewWrap').title = reviewPreferences.wrap ? '关闭自动换行' : '启用自动换行';
   $('#reviewExpand').title = reviewPreferences.expanded ? '折叠所有差异' : '展开所有差异';
   const redo = review?.action === 'reapply';
-  $('#reviewPatch').title = redo ? '重新应用更改' : '撤销更改';
+  $('#reviewPatch').title = has && !review.revision ? '等待服务端确认改动版本' : redo ? '重新应用更改' : '撤销更改';
   $('#reviewPatch').innerHTML = icon(redo ? 'redo' : 'undo')
 }
 
@@ -136,7 +135,7 @@ function renderChanges() {
 
 async function applyActiveReviewPatch() {
   const origin = state, review = state.activeReview, threadId = state.active?.id;
-  if (!state.config.capabilities.review || applyingPatch || !review?.turnId || !threadId) return;
+  if (!state.config.capabilities.review || applyingPatch || !review?.turnId || !review.revision || !threadId) return;
   const current = () => state === origin && state.active?.id === threadId && state.activeReview === review;
   applyingPatch = true;
   const {action} = review, button = $('#reviewPatch');
@@ -146,7 +145,7 @@ async function applyActiveReviewPatch() {
     const response = await agentFetch('/api/review/patch', {
       method: 'POST',
       headers: {'content-type': 'application/json'},
-      body: JSON.stringify({threadId, turnId: review.turnId, action})
+      body: JSON.stringify({threadId, turnId:review.turnId, action, revision:review.revision})
     }), result = await response.json();
     if (!response.ok) throw new Error(result.error || '无法应用更改');
     review.action = action === 'undo' ? 'reapply' : 'undo';

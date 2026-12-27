@@ -136,17 +136,18 @@ function onNotification(method, p) {
     const id = String(p.itemId), current = state.activityItems.get(p.turnId)?.get(id);
     const item = current?.type === 'fileChange' ? {...current} : {id, type:'fileChange', changes:[]};
     item.status = 'inProgress';
-    if (method === 'item/fileChange/patchUpdated') item.changes = p.changes || [];
+    if (method === 'item/fileChange/patchUpdated') Object.assign(item, {changes:p.changes || [], reviewState:p.reviewState});
     else item.aggregatedOutput = (item.aggregatedOutput || '') + (p.delta || '');
     upsertItem(item, p.turnId);
   }
   else if (method === 'turn/diff/updated') {
     if (p.threadId && state.active?.id && p.threadId !== state.active.id) return;
-    features.review?.recordTurnReview(p.turnId, p.diff || '', 'native')
+    features.review?.recordTurnReview(p.turnId, p.diff || '', 'native', p.reviewState)
   }
   else if (method === 'turn/completed') {
     if ((!p.threadId || p.threadId === state.active?.id) && (!p.turn?.id || activeTurnId() === p.turn.id)) setActiveTurnId('');
     if (p.turn?.items) for (const i of p.turn.items) upsertItem(i, p.turn.id);
+    if (p.turn?.reviewState) features.review?.syncTurnReviewFromItems(p.turn.id, p.turn);
     if (p.turn?.items) showQuestionReplies(p.turn.items);
     if (p.turn?.id) syncTurnError(p.turn);
     restoreQuestions(p.turn, state.active?.id, true);

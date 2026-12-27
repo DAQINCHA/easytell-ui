@@ -47,6 +47,11 @@ function fileChangeKind(change = {}) {
   return typeof change.kind === "string" ? change.kind : change.kind?.type || "update";
 }
 
+export function turnFileChanges(items) {
+  return (items || []).flatMap(item =>
+    item?.type === "fileChange" && Array.isArray(item.changes) ? item.changes : []);
+}
+
 export function unifiedDiffFromFileChanges(changes = []) {
   const sections = [];
   for (const change of changes) {
@@ -70,16 +75,26 @@ export function unifiedDiffFromFileChanges(changes = []) {
   return sections.join("");
 }
 
+export function reviewSnapshot(snapshot, items) {
+  const saved = snapshot?.reviewState;
+  if (saved?.nativeDiff) return {diff:saved.nativeDiff, source:"native", saved};
+  const turn = saved && snapshot.items;
+  const changes = turnFileChanges(turn || items);
+  // 一条文件事件的版本号不能代表已累计的多条改动。
+  const complete = turn || (saved && items.includes(snapshot) && changes.length === snapshot.changes?.length);
+  return {diff:unifiedDiffFromFileChanges(changes), source:"fileChange", saved:complete ? saved : undefined};
+}
+
 // Duplicate events must preserve the action and any pending operation.
 // A complete turn takes precedence over a later partial file-change snapshot.
-export function reviewVersion(previous, diff, source) {
+export function reviewVersion(previous, diff, source, saved) {
   if (previous?.source === "native" && source !== "native") return previous;
   if (!diff) return null;
-  if (previous?.diff === diff) {
+  if (previous?.diff === diff && (!saved || (previous.revision === saved.revision && previous.action === saved.action))) {
     previous.source = source;
     return previous;
   }
-  return {diff, source, action:"undo"};
+  return {diff, source, action:saved?.action ?? "undo", revision:saved?.revision};
 }
 
 export function createReviewPreferences(value = {}) {

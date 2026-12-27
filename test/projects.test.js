@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { createSidebarProjects } from "../lib/agents/codex/sidebar-projects.js";
 import { createReview } from "../lib/agents/codex/review.js";
 import { ReviewDiffStore, parseReviewPatchRequest } from "../lib/agents/codex/review-state.js";
-import { parseUnifiedDiff, reviewVersion, splitDiffHunk, unifiedDiffFromFileChanges } from "../public/agents/codex/diff.js";
+import { parseUnifiedDiff, reviewSnapshot, reviewVersion, splitDiffHunk, unifiedDiffFromFileChanges } from "../public/agents/codex/diff.js";
 import { listFolders } from "../lib/workspace/folder-service.js";
 import { searchWorkspaceFiles } from "../lib/workspace/file-search.js";
 
@@ -111,6 +111,46 @@ test("同一改动的重复通知保持方向，换轮、换版本和清空后�
   assert.equal(reviewVersion(first,"","native"),null);
 });
 
+test("旧页面不能撤销后来换过的补丁，即使内容又改回原样", async () => {
+  const key = {threadId:"t", turnId:"turn"};
+  const file = value => ({type:"fileChange", changes:[{path:"a.txt",diff:"@@ -1 +1 @@\n-old\n+"+value+"\n"}]});
+  for (const mode of ["turn/diff/updated","item/fileChange/patchUpdated","item/completed","turn/completed","history"]) {
+    const review = createReview();
+    function read(value) {
+      const item = file(value), turn = {id:key.turnId,items:[item]};
+      const raw = unifiedDiffFromFileChanges(item.changes);
+      const p = {...key,diff:raw,changes:item.changes,item,turn};
+      if (mode==="history") review.observeTurn(key.threadId,turn);
+      else review.observeEvent(mode,p);
+      if (mode==="turn/diff/updated") {
+        const restored = {id:key.turnId,items:[file("partial")]};
+        review.observeTurn(key.threadId,restored);
+        const loaded = reviewSnapshot(restored,[]);
+        assert.equal(loaded.diff,raw);
+        assert.equal(loaded.saved.revision,p.reviewState.revision);
+        return reviewVersion(null,raw,"native",p.reviewState);
+      }
+      if (mode==="item/fileChange/patchUpdated") item.reviewState = p.reviewState;
+      if (item.reviewState) assert.equal(reviewSnapshot(item,[file("earlier"),item]).saved,undefined);
+      const {diff,source,saved} = reviewSnapshot(item.reviewState ? item : turn,[item]);
+      assert.equal(diff,raw);
+      return reviewVersion(null,diff,source,saved);
+    }
+    const first = read("A");
+    assert.ok(first.revision);
+    assert.equal(first.action,"undo");
+    assert.deepEqual(read("A"),first);
+    const second = read("B"), last = read("A");
+    assert.equal(new Set([first.revision,second.revision,last.revision]).size,3);
+    let authorizations = 0;
+    for (const revision of [first.revision,second.revision,null]) {
+      const payload = review.parse({...key,action:"undo",revision});
+      await assert.rejects(review.apply(payload,async () => { authorizations++; throw new Error("unexpected authorization"); }),/重新审阅/);
+    }
+    assert.equal(authorizations,0);
+  }
+});
+
 test("审阅操作只有成功才换方向，不同会话和轮次互不干扰", async () => {
   const keys = [{threadId:"a",turnId:"b\0c"},{threadId:"a\0b",turnId:"c"}];
   for (let word=0; word<4**4; word++) {
@@ -154,10 +194,12 @@ test("真实 Git 撤销再重做逐字恢复，像文件头的正文、空格和
       writeFileSync(join(cwd,file.path),original);
     }
     const threadId = "test", turnId = suffix.length+"-"+lf.length;
-    const record = () => review.observeTurn(threadId,{id:turnId,items:[{type:"fileChange",changes}]});
+    const turn = {id:turnId,items:[{type:"fileChange",changes}]};
     for (const action of ["undo","reapply"]) {
-      record();
-      const payload = review.parse({threadId,turnId,action});
+      review.observeTurn(threadId,turn);
+      assert.ok(turn.reviewState.revision);
+      assert.equal(turn.reviewState.action,action);
+      const payload = review.parse({threadId,turnId,...turn.reviewState});
       const result = await review.apply(payload,authorize);
       assert.equal(result.ok,true);
       for (const {path} of changes) assert.equal(readFileSync(join(cwd,path),"utf8"),action==="undo"?"-- old\n":original);
