@@ -32,8 +32,6 @@ const initialState = () => ({
   workspaceContext: null,
   projectless: false,
   planMode: Boolean(config.capabilities.plan && agentStorage.getItem('webui-plan') === 'true'),
-  permissionMode: agentStorage.getItem('easy-baton-permission-mode') || 'default',
-  permissionProfiles: [],
   composerMentions: [],
   turnWindow: null,
   tokenUsage: new Map(),

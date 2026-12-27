@@ -1,6 +1,5 @@
 import {agentFetch, config} from "./access.js";
 import {$, state} from "../ui/context.js";
-import { features } from "./features.js";
 
 export function initAgent() {
   const {capabilities, agent} = config;
@@ -70,8 +69,4 @@ export function usageSlot(root, kind) {
     root.append(slot);
   }
   return slot;
-}
-
-export function renderAgentUsage(root) {
-  features.cacheUsage?.renderAgentUsage(root);
 }

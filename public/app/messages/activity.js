@@ -77,10 +77,14 @@ export function activityOutput(item) {
   return joinActivityText(item.content) || (item.result ? JSON.stringify(item.result, null, 2) : '')
 }
 
+function commandStopped(item) {
+  return item.executionStatus === 'interrupted' || item.status === 'interrupted' || item.status === 'cancelled';
+}
+
 function commandFooter(item, data) {
   if (data.active) return{label: '', icon: ''};
   if (item.status === 'declined') return {label:'已拒绝，未执行', icon:''};
-  if (item.executionStatus === 'interrupted' || item.status === 'interrupted' || item.status === 'cancelled') return{label: '已停止', icon: ''};
+  if (commandStopped(item)) return{label: '已停止', icon: ''};
   const exitCode = item.exitCode ?? item.output?.exitCode;
   if (data.tone === 'error') return{label: exitCode == null ? '失败' : `退出码 ${exitCode}`, icon: ''};
   return{label: '成功', icon: icons.check}
@@ -99,7 +103,7 @@ function renderCommandShell(out, item, data) {
   out.querySelector('.command-shell-footer').innerHTML = `${footer.icon}<span>${footer.label}</span>`
 }
 
-function isExplorationActivity(item, data = summarizeActivity(item)) {
+function isExplorationActivity(item, data) {
   return item.type === 'commandExecution' && ['read', 'search', 'list'].includes(data.category)
 }
 
@@ -156,17 +160,11 @@ export function activityItemId(item) {
 function commandRowSummary(item, data, expanded) {
   if (data.active) return data.label;
   if (item.status === 'declined') return expanded ? '已拒绝命令' : '已拒绝，未执行 ' + data.detail;
-  const interrupted = item.executionStatus === 'interrupted' || item.status === 'interrupted' || item.status === 'cancelled', command = data.detail;
-  if (expanded || !command) return interrupted ? '已停止命令' : '已运行命令';
-  return `${interrupted ? '已停止' : '已运行'} ${command}`
+  const action = commandStopped(item) ? '已停止' : '已运行';
+  return action + (expanded || !data.detail ? '命令' : ' ' + data.detail);
 }
 
-function updateCommandRowSummary(row, item, data, expanded = row.classList.contains('expanded')) {
-  const summary = row.querySelector('.activity-name');
-  if (summary) summary.textContent = commandRowSummary(item, data, expanded)
-}
-
-export function updateActivitySummary(activity) {
+export function updateActivitySummary(activity, updateDivider = true) {
   const turnId = activity.closest('[data-turn-id]')?.dataset.turnId;
   const summary = activity.querySelector('.activity-summary-copy');
   if (!turnId || !summary) return;
@@ -183,26 +181,26 @@ export function updateActivitySummary(activity) {
   summary.classList.toggle('loading-shimmer', active);
   summary.textContent = label;
   setActivityGroupOpen(activity, items.length === 1 || (savedExpansion(activity) ?? active));
-  syncWorkedForDivider(turnId);
+  if (updateDivider) syncWorkedForDivider(turnId);
 }
 
-export function addActivity(item, activity, id = activityItemId(item)) {
+export function addActivity(item, activity, id) {
   const data = summarizeActivity(item), turnId = activity.closest('[data-turn-id]').dataset.turnId;
   const items = state.activityItems.get(turnId) || new Map(), box = activity.querySelector('.activity-items');
   let row = activityRow(turnId, id);
   items.set(id, item);
   state.activityItems.set(turnId, items);
+  const imageView = item.type === 'imageView', reasoning = item.type === 'reasoning';
+  const command = item.type === 'commandExecution' && data.category === 'command', fileChange = item.type === 'fileChange';
+  const wasActive = row?.classList.contains('active');
+  const wasExpanded = row ? row.classList.contains('expanded') : imageView;
   if (!row) {
-    row = element('div', 'activity-item entering');
+    row = element('div', 'activity-item');
+    box.append(row, element('div', 'activity-output'));
     row.dataset.itemId = id;
-    box.append(row);
-    const out = element('div', 'activity-output');
-    box.append(out)
   }
   rows.set(item, row);
-  const imageView = item.type === 'imageView', reasoning = item.type === 'reasoning', command = item.type === 'commandExecution' && data.category === 'command', fileChange = item.type === 'fileChange', wasActive = row.dataset.activityWasActive === 'true', savedExpanded = savedExpansion(row), existingExpanded = row.dataset.expansionInitialized ? row.classList.contains('expanded') : imageView, expanded = reasoning ? (data.active ? true : wasActive ? false : (savedExpanded ?? existingExpanded)) : (savedExpanded ?? existingExpanded);
-  row.dataset.expansionInitialized = 'true';
-  row.dataset.activityWasActive = String(data.active);
+  const expanded = reasoning && (data.active || wasActive) ? data.active : savedExpansion(row) ?? wasExpanded;
   row.className = `activity-item ${command ? 'command-activity ' : ''}${reasoning ? 'reasoning-activity ' : ''}${imageView ? 'image-activity ' : ''}${fileChange ? 'file-change-activity ' : ''}${data.active ? 'active' : 'settled'} ${data.tone}`;
   if (command) {
     row.innerHTML = `<span class="activity-command-icon">${icons.terminal}</span><div class="activity-copy"><div class="activity-name ${data.active ? 'loading-shimmer' : ''}">${escapeHtml(commandRowSummary(item, data, expanded))}</div></div><span class="activity-command-chevron">${icons.chevron}</span>`
@@ -212,21 +210,18 @@ export function addActivity(item, activity, id = activityItemId(item)) {
     const detail = shortPath(data.detail || '');
     row.innerHTML = `<span class="activity-motion" aria-hidden="true">${uiIcon(activityIconName(item, data))}</span><div class="activity-copy"><div class="activity-name ${data.active ? 'loading-shimmer' : ''}"><span class="activity-label">${escapeHtml(data.label)}</span>${detail ? ` <span class="activity-detail">${escapeHtml(detail)}</span>`: ''}</div></div><span class="activity-result">${fileChange ? icons.chevron : ''}</span>`
   }
-  const reasoningOutput = reasoning && !!activityOutput(item), expandable = imageView || command || fileChange || (reasoning && !data.active && reasoningOutput) || (!reasoning && !isExplorationActivity(item, data) && !!activityOutput(item));
-  if (reasoning && data.active && reasoningOutput) {
-    row.removeAttribute('role');
-    row.removeAttribute('aria-expanded');
-    row.tabIndex = -1;
-    row.classList.add('expanded')
-  } else if (expandable) {
+  const reasoningOutput = reasoning && !!activityOutput(item);
+  const expandable = imageView || command || fileChange ||
+    (reasoning ? !data.active && reasoningOutput : !isExplorationActivity(item, data) && !!activityOutput(item));
+  if (expandable) {
     row.setAttribute('role', 'button');
     row.tabIndex = 0;
-    setActivityExpanded(row, expanded)
+    setActivityExpanded(row, expanded);
   } else {
     row.removeAttribute('role');
     row.removeAttribute('aria-expanded');
     row.tabIndex = -1;
-    row.classList.remove('expanded')
+    row.classList.toggle('expanded', data.active && reasoningOutput);
   }
   // 实时命令需要接收后续输出。已结束的命令和文件差异等展开后再排版。
   let rendered = false;
@@ -240,7 +235,7 @@ export function addActivity(item, activity, id = activityItemId(item)) {
     const next = !row.classList.contains('expanded');
     if (next) showOutput();
     setActivityExpanded(row, next, true);
-    if (command) updateCommandRowSummary(row, item, data, next)
+    if (command) row.querySelector('.activity-name').textContent = commandRowSummary(item, data, next);
   } : null;
   row.onkeydown = expandable ? event => {
     if (event.key === 'Enter' || event.key === ' ') {

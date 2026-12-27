@@ -14,7 +14,7 @@ import { shortPath } from "../../app/threads/list.js";
 
 export const stylesheet = new URL("./review.css", import.meta.url).href;
 
-export const reviewPreferences = createReviewPreferences();
+const reviewPreferences = createReviewPreferences();
 let reviewFrame = null;
 export let applyingPatch = false;
 
@@ -64,11 +64,7 @@ function scheduleReviewRender() {
   reviewFrame = requestAnimationFrame(renderChanges);
 }
 
-export function saveReviewPreferences() {
-  agentStorage.setItem('easy-baton-review-preferences', JSON.stringify(reviewPreferences))
-}
-
-export function reviewLineHtml(line) {
+function reviewLineHtml(line) {
   if (!line) return '<div class="review-line empty"><span class="review-sign"></span><code></code></div>';
   return `<div class="review-line ${line.type}"><span class="review-sign">${line.type === 'add' ? '+' : line.type === 'delete' ? '−' : ' '}</span><code>${escapeHtml(line.text)}</code></div>`
 }
@@ -133,7 +129,7 @@ export function renderChanges() {
   syncReviewControls(null)
 }
 
-export async function applyActiveReviewPatch() {
+async function applyActiveReviewPatch() {
   const origin = state, review = state.activeReview, threadId = state.active?.id;
   if (!state.config.capabilities.review || applyingPatch || !review?.turnId || !review.revision || !threadId) return;
   const current = () => state === origin && state.active?.id === threadId && state.activeReview === review;
@@ -159,10 +155,8 @@ export async function applyActiveReviewPatch() {
 }
 
 export function mount(signal) {
-  let saved;
-  try { saved = JSON.parse(agentStorage.getItem('easy-baton-review-preferences')); }
-  catch { /* 旧偏好损坏时保留默认值。 */ }
-  Object.assign(reviewPreferences, createReviewPreferences(saved || {}));
+  const saved = agentStorage.getJSON('easy-baton-review-preferences', {});
+  Object.assign(reviewPreferences, createReviewPreferences(saved));
   $('#reviewTab').addEventListener('click', () => openReviewPanel(state.activeReview), {signal});
   $('#reviewPatch').addEventListener('click', applyActiveReviewPatch, {signal});
   for (const [id, key] of [['reviewMode', 'mode'], ['reviewWrap', 'wrap'], ['reviewExpand', 'expanded']]) {
@@ -170,7 +164,7 @@ export function mount(signal) {
       reviewPreferences[key] = key === 'mode'
         ? (reviewPreferences.mode === 'unified' ? 'split' : 'unified')
         : !reviewPreferences[key];
-      saveReviewPreferences();
+      agentStorage.setJSON('easy-baton-review-preferences', reviewPreferences);
       renderChanges();
     }, {signal});
   }

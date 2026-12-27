@@ -123,6 +123,7 @@ export function renderTurn(turn, root = $('#conversation'), preserveItems = null
   const stream = state.turns.get(turn.id)?.querySelector('.turn-event-stream');
   const events = stream ? new Set() : null;
   const changed = new Set();
+  const batch = {root, changed, history:true};
   // A provisional command and its final record can have different IDs.
   // A denied command must not remain twice.
   if (stream && !preserveItems && turn.status !== 'inProgress' && turn.items?.some(item => item.type === 'commandExecution')) {
@@ -147,7 +148,7 @@ export function renderTurn(turn, root = $('#conversation'), preserveItems = null
     if (preserveItems?.has(item.id)) continue;
     if (item.type === 'fileChange') hasFileChanges = true;
     const steering = index > 0 || String(item.legacyId ?? item.id).startsWith('host-user-');
-    const el = upsertItem(item, turn.id, root, changed, steering);
+    const el = upsertItem(item, turn.id, batch, steering);
     if (el) events?.add(el);
   }
   if (hasFileChanges) features.review?.syncTurnReviewFromItems(turn.id, turn);
@@ -156,7 +157,7 @@ export function renderTurn(turn, root = $('#conversation'), preserveItems = null
   features.plan?.showPlanAnswers(turn.id);
   if (stream && !preserveItems) reconcileTurnStream(turn.id, stream, events, changed);
   // 一整轮排好顺序后再统计每组，避免每插入一条命令就重算整组。
-  for (const group of changed) updateActivitySummary(group);
+  for (const group of changed) updateActivitySummary(group, false);
   syncWorkedForDivider(turn.id, turnDurationMs(turn));
 }
 
@@ -251,13 +252,8 @@ function placeAgentMessage(el, item, timeline) {
   const commentary = item.phase === 'commentary' || item.questions?.length || el.querySelector('.question-record');
   const slot = timeline.querySelector(commentary ? '.turn-event-stream' : '.turn-final-slot');
   el.className = commentary ? 'assistant-response assistant-commentary' : 'assistant-response';
-  if (commentary) {
-    delete el.dataset.localConversationFinalAssistant;
-    el.dataset.localConversationCommentary = ''
-  } else {
-    delete el.dataset.localConversationCommentary;
-    el.dataset.localConversationFinalAssistant = ''
-  }
+  el.toggleAttribute('data-local-conversation-commentary', Boolean(commentary));
+  el.toggleAttribute('data-local-conversation-final-assistant', !commentary);
   if (el.parentElement !== slot) slot.append(el)
 }
 
@@ -265,18 +261,33 @@ export function imageCwd(item = {}) {
   return item.cwd || state.active?.cwd || state.config.defaultCwd || '.'
 }
 
-export function renderSideTasks() {
-  features.subagents?.renderSideTasks();
+// 完成通知可能只含部分条目。逐条保留实时更新和审阅版本，只合并统计与滚动。
+export function upsertCompletedItems(turn) {
+  const batch = {root:$('#conversation'), changed:new Set()};
+  let visible = false;
+  for (const item of turn.items) {
+    if (upsertItem(item, turn.id, batch)) visible = true;
+  }
+  for (const group of batch.changed) updateActivitySummary(group, false);
+  if (visible) scrollBottom();
 }
 
-export function upsertItem(item, turnId, root = $('#conversation'), changed = null, steering) {
-  const capabilities = state.config.capabilities;
-  if (item.type === 'imageGeneration' && !capabilities.generatedImages) return;
-  if (item.type === 'fileChange' && !capabilities.review) return;
-  if (item.type === 'plan' && !capabilities.plan) return;
-  if ((item.type === 'collabAgentToolCall' || item.type === 'subAgentActivity') && !capabilities.subagents) return;
-  const live = !changed;
-  if (item.type === 'reasoning') {
+const activityTypes = new Set([
+  'commandExecution', 'fileChange', 'mcpToolCall', 'dynamicToolCall', 'collabAgentToolCall',
+  'subAgentActivity', 'webSearch', 'reasoning', 'plan', 'imageView'
+]);
+
+export function upsertItem(item, turnId, batch, steering) {
+  const {capabilities} = state.config;
+  const {type} = item;
+  const subagent = type === 'collabAgentToolCall' || type === 'subAgentActivity';
+  if (type === 'imageGeneration' && !capabilities.generatedImages) return;
+  if (type === 'fileChange' && !capabilities.review) return;
+  if (type === 'plan' && !capabilities.plan) return;
+  if (subagent && !capabilities.subagents) return;
+  const live = !batch?.history;
+  const root = batch?.root ?? $('#conversation');
+  if (type === 'reasoning') {
     const previous = state.activityItems.get(turnId)?.get(String(item.id));
     item = {
       ...item,
@@ -293,8 +304,8 @@ export function upsertItem(item, turnId, root = $('#conversation'), changed = nu
   }
   if (live) clearTurnPlaceholder(root);
   let el = state.items.get(item.id), row;
-  const user = item.type === 'userMessage' ? readUserInput(item.content) : null;
-  if (item.type === 'userMessage' && item.legacyId) {
+  const user = type === 'userMessage' ? readUserInput(item.content) : null;
+  if (type === 'userMessage' && item.legacyId) {
     const legacy = state.items.get(item.legacyId);
     if (legacy?.dataset.userTurnId === turnId) {
       if (el && el !== legacy) el.remove();
@@ -303,56 +314,45 @@ export function upsertItem(item, turnId, root = $('#conversation'), changed = nu
       el = legacy;
     }
   }
-  if (!el && item.type === 'userMessage') {
+  if (!el && type === 'userMessage') {
     el = claimOptimisticUser(item, root, user.text);
     if (el) el.dataset.userTurnId = turnId;
   }
-  if (!el && item.type === 'agentMessage') el = claimEquivalentAgentMessage(item, turnId);
+  if (!el && type === 'agentMessage') el = claimEquivalentAgentMessage(item, turnId);
   if (!el) {
-    if (item.type === 'userMessage') {
+    if (type === 'userMessage') {
       el = element('article', 'turn user-turn');
       if (String(item.id).startsWith('local-')) el.dataset.optimisticUser = 'true';
       el.append(createUserMessage());
       placeUserMessage(el, turnId, root, steering)
     }
-    else if (item.type === 'agentMessage') {
+    else if (type === 'agentMessage') {
       el = document.createElement('div');
       el.innerHTML = '<div class="message-text"></div>';
     }
-    else if (item.type === 'imageGeneration') {
+    else if (type === 'imageGeneration') {
       const timeline = ensureTurnTimeline(turnId, root);
       el = element('div', 'assistant-generated-image');
       timeline.querySelector('.turn-event-stream').append(el)
     }
-    else if ([
-      'commandExecution',
-      'fileChange',
-      'mcpToolCall',
-      'dynamicToolCall',
-      'collabAgentToolCall',
-      'subAgentActivity',
-      'webSearch',
-      'reasoning',
-      'plan',
-      'imageView'
-    ].includes(item.type)) {
+    else if (activityTypes.has(type)) {
       const id = activityItemId(item);
-      el = ensureActivity(turnId, root, id, item.type === 'imageView' || item.type === 'reasoning');
+      el = ensureActivity(turnId, root, id, type === 'imageView' || type === 'reasoning');
       row = addActivity(item, el, id);
-      if (live) updateActivitySummary(el);
-      else changed.add(el);
+      if (batch) batch.changed.add(el);
+      else updateActivitySummary(el);
     }
     else return;
-    if (item.type === 'userMessage' || item.type === 'agentMessage' || item.type === 'imageGeneration') state.items.set(item.id, el);
+    if (type === 'userMessage' || type === 'agentMessage' || type === 'imageGeneration') state.items.set(item.id, el);
   }
-  if (item.type === 'userMessage') {
+  if (type === 'userMessage') {
     if (steering !== undefined && steering !== (el.parentElement !== root)) placeUserMessage(el, turnId, root, steering);
     const message = el.querySelector('.user-message');
     message.textContent = user.text;
     showMessageAttachments(message, user);
     if (turnId && turnId !== 'optimistic' && el.parentElement === root) historyActions(el, turnId, user, item.id);
   }
-  if (item.type === 'agentMessage') {
+  if (type === 'agentMessage') {
     const timeline = ensureTurnTimeline(turnId, root), body = el.querySelector('.message-text'), text = agentMessageText(item, body.dataset.raw ?? ''), cwd = imageCwd(item);
     placeAgentMessage(el, item, timeline);
     body.dataset.raw = text;
@@ -368,26 +368,26 @@ export function upsertItem(item, turnId, root = $('#conversation'), changed = nu
         void showReplyVideos(body, text, cwd);
       }
     }
-    if (live) syncWorkedForDivider(turnId)
+    if (!batch) syncWorkedForDivider(turnId);
   }
-  if (item.type === 'imageGeneration') {
+  if (type === 'imageGeneration') {
     const html = renderItemImages(item, {cwd:imageCwd(item), threadId:state.active?.id, className:'generated-image-grid'});
     const pending = item.status === 'inProgress';
     const label = pending ? '正在生成图片' : item.status === 'failed' ? '图片生成失败' : '暂无可显示的生成图';
     el.innerHTML = html || `<div class="generated-image-pending ${pending ? 'loading-shimmer' : ''}">${label}</div>`;
     syncGeneratedImages(state.turns.get(turnId));
   }
-  if (item.type === 'fileChange' && capabilities.review) {
+  if (type === 'fileChange') {
     for (const ch of item.changes || []) {
       const path = ch.path || ch.filePath || '已更改的文件';
       state.changes.set(path, ch)
     }
     if (live) features.review?.syncTurnReviewFromItems(turnId, item);
   }
-  if (item.type === 'dynamicToolCall' && item.status === 'completed' && item.filePath) {
+  if (type === 'dynamicToolCall' && item.status === 'completed' && item.filePath) {
     features.fileSummary?.addWrittenFile(state.turns.get(turnId), item, imageCwd(item));
   }
-  if (item.type === 'collabAgentToolCall' || item.type === 'subAgentActivity') features.subagents?.updateSideTasks(item);
-  if (live) scrollBottom();
+  if (subagent) features.subagents?.updateSideTasks(item);
+  if (!batch) scrollBottom();
   return row || el;
 }

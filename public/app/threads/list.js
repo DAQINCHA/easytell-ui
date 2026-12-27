@@ -18,7 +18,6 @@ import { hasPendingQuestions } from "../messages/questions.js";
 import { captureReadingPosition, clearHistoryControls, openThread, stopHistoryAnchor } from "./history.js";
 import { deleteThreadModel, renderContextUsage } from "../composer/models.js";
 import { renderSideFiles, setMobileSidebarOpen, setSidePanelOpen } from "../ui/panels.js";
-import { renderSideTasks } from "../messages/timeline.js";
 import { refreshComposerPlaceholder, setWorkspace, syncProjectControl } from "../workspace/picker.js";
 
 const ACTIVE_THREAD_STORAGE_KEY = storageKey('easy-baton-active-thread');
@@ -61,14 +60,7 @@ const expandedByDefault = new Set(['__pinned__']);
 const fullThreadLists = new Set();
 // 只在当前标签页内记录每个 Agent 的最后一个视图，不保存正文或 DOM。
 const agentViews = new Map();
-let sidebarProjectExpansion = readProjectExpansion();
-function readProjectExpansion() {
-  try {
-    return JSON.parse(agentStorage.getItem(SIDEBAR_PROJECT_EXPANSION_KEY) || '{}')
-  } catch {
-    return{}
-  }
-}
+let sidebarProjectExpansion = agentStorage.getJSON(SIDEBAR_PROJECT_EXPANSION_KEY, {});
 
 function sidebarPosition() {
   const sidebar = $('.sidebar-scroll');
@@ -114,7 +106,7 @@ export function restoreAgentThreads() {
   state.resumePosition = view?.position?.threadId === (rememberedThreadId || expiredThreadId) ? view?.position : null;
   state.resumeSidebar = view?.sidebar || null;
   removedWorkspaces = readRemovedWorkspaces();
-  sidebarProjectExpansion = readProjectExpansion();
+  sidebarProjectExpansion = agentStorage.getJSON(SIDEBAR_PROJECT_EXPANSION_KEY, {});
   sidebarActiveTurns.clear();
   sidebarGroupByThread.clear();
   expandedByDefault.clear();
@@ -148,7 +140,7 @@ export function clearConversationRuntime({keepPanel = false} = {}) {
   state.shownCompletion = null;
   clearConversationMaps();
   $('#questionDeck').replaceChildren();
-  renderSideTasks()
+  features.subagents?.renderSideTasks();
 }
 
 export function rememberActiveThread(id, remember = true) {
@@ -338,13 +330,13 @@ export function currentSidebarProjectKey() {
 }
 
 function saveSidebarProjectExpansion() {
-  agentStorage.setItem(SIDEBAR_PROJECT_EXPANSION_KEY, JSON.stringify(sidebarProjectExpansion))
+  agentStorage.setJSON(SIDEBAR_PROJECT_EXPANSION_KEY, sidebarProjectExpansion);
 }
 
 // 工作区由会话列表生成。只记录侧栏的显示偏好，不改变会话或磁盘目录。
 function readRemovedWorkspaces() {
   try {
-    const entries = JSON.parse(agentStorage.getItem(REMOVED_WORKSPACES_KEY) || '[]');
+    const entries = agentStorage.getJSON(REMOVED_WORKSPACES_KEY, []);
     return new Map(entries.filter(([key, label]) =>
       typeof key === 'string' && (key.startsWith('/') || key.startsWith('project:')) && typeof label === 'string'));
   } catch {
@@ -357,7 +349,7 @@ function saveWorkspaceVisibility(key, label) {
   if (label) next.set(key, label);
   else if (!next.delete(key)) return;
   try {
-    agentStorage.setItem(REMOVED_WORKSPACES_KEY, JSON.stringify([...next]));
+    agentStorage.setJSON(REMOVED_WORKSPACES_KEY, [...next]);
   } catch {
     alert('无法保存工作区列表，请检查浏览器是否允许此网站存储数据。');
     return;
@@ -375,13 +367,23 @@ function workspaceDirectory(group) {
   return group.key.startsWith('project:') ? group.threads.find(thread => thread.cwd)?.cwd : group.key;
 }
 
+function sidebarButton(className, icon, title, label, dialog) {
+  const button = createButton(className);
+  button.title = title;
+  button.setAttribute('aria-label', title + ' · ' + label);
+  if (dialog) {
+    button.setAttribute('aria-haspopup', 'dialog');
+    button.setAttribute('aria-controls', dialog);
+    button.setAttribute('aria-expanded', 'false');
+  }
+  button.innerHTML = uiIcon(icon);
+  return button;
+}
+
 function workspaceActions(group, label) {
-  function actionButton(action, icon, title) {
-    const button = createButton('icon-button small workspace-action');
+  function actionButton(action, icon, title, dialog) {
+    const button = sidebarButton('icon-button small workspace-action', icon, title, label, dialog);
     button.dataset.workspaceAction = action;
-    button.title = title;
-    button.setAttribute('aria-label', title + ' · ' + label);
-    button.innerHTML = uiIcon(icon);
     return button;
   }
   const create = actionButton('new', 'plus', '新建会话');
@@ -390,10 +392,7 @@ function workspaceActions(group, label) {
       sidebarProjectExpansion[group.key] = true;
       startNewTask({groupId:group.id});
     };
-    const options = actionButton('options', 'ellipsis', '文件夹选项');
-    options.setAttribute('aria-haspopup', 'dialog');
-    options.setAttribute('aria-controls', 'groupDialog');
-    options.setAttribute('aria-expanded', 'false');
+    const options = actionButton('options', 'ellipsis', '文件夹选项', 'groupDialog');
     options.onclick = () => groupMenu(group, options);
     return [create, options];
   }
@@ -623,8 +622,8 @@ export function threadWorkspaceName(thread) {
   return key === '__tasks__' ? '无项目' : thread.sidebarProject?.name || sidebarProjectName(key);
 }
 
-function threadLabel(thread, pinned) {
-  const name = element('span', 'thread-name', titleOf(thread));
+function threadLabel(thread, title, pinned) {
+  const name = element('span', 'thread-name', title);
   if (!pinned) return name;
 
   const projectless = sidebarProjectKey(thread) === '__tasks__';
@@ -634,21 +633,6 @@ function threadLabel(thread, pinned) {
   const label = element('span', 'pinned-thread-label');
   label.append(name, workspace);
   return label;
-}
-
-function sessionOptionsButton(thread) {
-  const button = createButton('session-options');
-  button.title = '会话选项';
-  button.setAttribute('aria-label', button.title + ' · ' + titleOf(thread));
-  button.setAttribute('aria-haspopup', 'dialog');
-  button.setAttribute('aria-controls', 'sessionDialog');
-  button.setAttribute('aria-expanded', 'false');
-  button.innerHTML = uiIcon('ellipsis');
-  button.onclick = event => {
-    event.stopPropagation();
-    sessionOptions(thread, button);
-  };
-  return button;
 }
 
 export function selectSidebarThread(row) {
@@ -678,9 +662,8 @@ function threadGroups(pins) {
   for (const thread of ordered) {
     const key = pins.has(thread.id) ? '__pinned__' : sidebarProjectKey(thread);
     if (removedWorkspaces.has(key)) continue;
-    const group = groups.get(key) || {key, name: key === '__pinned__' ? '置顶' : thread.sidebarProject?.name, threads: []};
-    group.threads.push(thread);
-    groups.set(key, group)
+    if (!groups.has(key)) groups.set(key, {key, name:key === '__pinned__' ? '置顶' : thread.sidebarProject?.name, threads:[]});
+    groups.get(key).threads.push(thread);
   }
   return groups;
 }
@@ -709,26 +692,27 @@ function sidebarThreadRow(thread, pinned, kind) {
   if (state.active?.id === thread.id) row.setAttribute('aria-current', 'true');
   row.dataset.id = thread.id;
   if (state.config.team) row.classList.add('team-draggable');
-  row.title = [titleOf(thread), shortPath(thread.cwd)].filter(Boolean).join(' — ');
+  const title = titleOf(thread);
+  row.title = [title, shortPath(thread.cwd)].filter(Boolean).join(' — ');
   row.setAttribute('role', 'button');
   row.tabIndex = 0;
   const meta = element('span', 'thread-meta');
   meta.append(element('time', undefined, formatAge(modifiedAt(thread))));
-  const options = sessionOptionsButton(thread);
+  const options = sidebarButton('session-options', 'ellipsis', '会话选项', title, 'sessionDialog');
+  options.onclick = event => {
+    event.stopPropagation();
+    sessionOptions(thread, options);
+  };
   const status = element('span', 'thread-status');
   status.setAttribute('aria-hidden', 'true');
-  row.append(status, threadLabel(thread, pinned), meta, options);
+  row.append(status, threadLabel(thread, title, pinned), meta, options);
   showActivity(row, status, kind);
-  const open = () => openThread(thread.id, null, {sidebarRow: row});
-  row.onclick = event => {
-    if (event.target.closest('.session-options')) return;
-    open()
-  };
+  const open = () => openThread(thread.id, null, {sidebarRow:row});
+  row.onclick = open;
   row.onkeydown = event => {
-    if (event.target.closest('.session-options')) return;
-    if (event.key === 'Enter' || event.key === ' ') {
+    if (event.target === row && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault();
-      open()
+      open();
     }
   };
   return row;

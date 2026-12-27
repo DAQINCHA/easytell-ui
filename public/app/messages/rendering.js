@@ -114,11 +114,6 @@ export function parseFileReference(href = "") {
   };
 }
 
-function citationSuffix(reference) {
-  if (reference.lineStart == null) return "";
-  return `:${reference.lineStart}${reference.lineEnd == null ? "" : `-${reference.lineEnd}`}`;
-}
-
 const IMAGE_EXTENSION = /\.(?:avif|bmp|gif|jpe?g|png|webp)(?:$|[?#])/i;
 const SAFE_DATA_IMAGE = /^data:image\/(?:avif|bmp|gif|jpeg|png|webp);base64,[a-z0-9+/=\s]+$/i;
 
@@ -158,33 +153,37 @@ export function renderImagePreview(source, { cwd = "", threadId, title = "", cla
   const reference = direct ? null : parseFileReference(value);
   if (!direct && !reference) return "";
   const src = reference ? localImageUrl(reference.path, cwd, threadId) : value;
-  const label = title || imageTitle(source);
+  const label = escapeHtml(title || imageTitle(source));
   const preview = reference ? src + "&thumbnail=1" : src;
   const backup = fallback && SAFE_DATA_IMAGE.test(fallback) ? ` data-image-fallback="${escapeHtml(fallback)}"` : "";
-  const name = caption ? `<span class="reply-image-name">${escapeHtml(label)}</span>` : "";
-  return `<button type="button" class="message-image-button${className ? ` ${escapeHtml(className)}` : ""}" data-image-src="${escapeHtml(src)}" data-image-title="${escapeHtml(label)}"${reference ? ` data-image-path="${escapeHtml(reference.path)}"` : ""}${backup} aria-label="查看图片 ${escapeHtml(label)}"><img class="message-image" src="${escapeHtml(preview)}" alt="${escapeHtml(label)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">${name}</button>`;
+  const name = caption ? `<span class="reply-image-name">${label}</span>` : "";
+  return `<button type="button" class="message-image-button${className ? ` ${escapeHtml(className)}` : ""}" data-image-src="${escapeHtml(src)}" data-image-title="${label}"${reference ? ` data-image-path="${escapeHtml(reference.path)}"` : ""}${backup} aria-label="查看图片 ${label}"><img class="message-image" src="${escapeHtml(preview)}" alt="${label}" loading="lazy" decoding="async" referrerpolicy="no-referrer">${name}</button>`;
 }
 
-export function renderFileReference(reference, label, cwd, threadId) {
-  const suffix = citationSuffix(reference);
-  const image = isImageReference(reference.path);
-  if (image) {
-    const title = `查看 ${reference.path}${suffix}`;
-    return `<a class="file-citation image-citation" href="#file-reference" data-file-reference="${escapeHtml(reference.path)}" data-image-src="${escapeHtml(localImageUrl(reference.path, cwd, threadId))}" data-image-title="${escapeHtml(imageTitle(reference.path))}" data-image-path="${escapeHtml(reference.path)}"${reference.lineStart == null ? "" : ` data-file-line-start="${reference.lineStart}"`}${reference.lineEnd == null ? "" : ` data-file-line-end="${reference.lineEnd}"`} title="${escapeHtml(title)}">${label}</a>`;
+export function renderFileReference({path, lineStart, lineEnd}, label, cwd, threadId) {
+  const file = escapeHtml(path);
+  if (lineStart != null) lineStart = escapeHtml(lineStart);
+  if (lineEnd != null) lineEnd = escapeHtml(lineEnd);
+  const lines = (lineStart == null ? "" : ` data-file-line-start="${lineStart}"`)
+    + (lineEnd == null ? "" : ` data-file-line-end="${lineEnd}"`);
+  const suffix = lineStart == null ? "" : ":" + lineStart + (lineEnd == null ? "" : "-" + lineEnd);
+  if (isImageReference(path)) {
+    const source = escapeHtml(localImageUrl(path, cwd, threadId));
+    return `<a class="file-citation image-citation" href="#file-reference" data-file-reference="${file}" data-image-src="${source}" data-image-title="${escapeHtml(imageTitle(path))}" data-image-path="${file}"${lines} title="查看 ${file}${suffix}">${label}</a>`;
   }
-  const preview = TEXT_PREVIEW_EXTENSION.test(reference.path);
-  const url = escapeHtml(localDownloadUrl(reference.path, cwd));
-  const previewAttributes = preview ? ` data-file-preview="${url}"${MARKDOWN_EXTENSION.test(reference.path) ? ' data-file-markdown' : ''}` : "";
-  if (reference.lineStart == null) {
-    const filename = imageTitle(reference.path);
-    if (isVideoPath(reference.path)) {
-      const source = escapeHtml(localVideoUrl(reference.path, cwd));
-      return `<a class="file-citation" href="${url}" data-video-src="${source}" data-file-download="${escapeHtml(reference.path)}" download="${escapeHtml(filename)}" title="播放 ${escapeHtml(reference.path)}">${label || escapeHtml(filename)}</a>`;
-    }
-    return `<a class="file-citation file-download" href="${url}" data-file-download="${escapeHtml(reference.path)}" download="${escapeHtml(filename)}"${previewAttributes} title="${escapeHtml(`${preview ? '预览' : '下载'} ${reference.path}`)}">${label}</a>`;
+  const url = escapeHtml(localDownloadUrl(path, cwd));
+  const preview = TEXT_PREVIEW_EXTENSION.test(path);
+  const attributes = preview ? ` data-file-preview="${url}"${MARKDOWN_EXTENSION.test(path) ? ' data-file-markdown' : ''}` : "";
+  if (lineStart != null) {
+    return `<a class="file-citation" href="#file-reference" data-file-reference="${file}"${lines}${attributes} title="打开 ${file}${suffix}">${label}</a>`;
   }
-  const title = `打开 ${reference.path}${suffix}`;
-  return `<a class="file-citation" href="#file-reference" data-file-reference="${escapeHtml(reference.path)}" data-file-line-start="${reference.lineStart}"${reference.lineEnd == null ? "" : ` data-file-line-end="${reference.lineEnd}"`}${previewAttributes} title="${escapeHtml(title)}">${label}</a>`;
+  const name = escapeHtml(imageTitle(path));
+  const download = `data-file-download="${file}" download="${name}"`;
+  if (isVideoPath(path)) {
+    const source = escapeHtml(localVideoUrl(path, cwd));
+    return `<a class="file-citation" href="${url}" data-video-src="${source}" ${download} title="播放 ${file}">${label || name}</a>`;
+  }
+  return `<a class="file-citation file-download" href="${url}" ${download}${attributes} title="${preview ? '预览' : '下载'} ${file}">${label}</a>`;
 }
 
 function candidateSource(value) {

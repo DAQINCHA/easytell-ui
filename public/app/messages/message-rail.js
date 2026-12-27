@@ -1,4 +1,4 @@
-import { $, state, toast } from "../ui/context.js";
+import { $, createButton, state, toast } from "../ui/context.js";
 import { userInputSummary } from "../media/attachments.js";
 import { historyPage, loadOlderTurns, stopHistoryAnchor } from "../threads/history.js";
 import { activeThreadSyncGeneration, activeTurnId } from "../connection/sync.js";
@@ -13,7 +13,7 @@ export async function loadTurnForJump(turnId) {
   rail.setAttribute('aria-busy', 'true');
   try {
     while (request === jumpId && generation === activeThreadSyncGeneration) {
-      const turn = state.active?.turns?.find(turn => turn.id === turnId);
+      const turn = state.turnWindow ? state.turnWindow.byId.get(turnId) : state.active?.turns?.find(turn => turn.id === turnId);
       if (turn) return turn;
       if (!history || history !== state.turnWindow) {
         toast('未找到这条历史消息');
@@ -157,10 +157,8 @@ export function initMessageRail() {
     targets = next;
     rail.hidden = !targets.length;
     ticks.replaceChildren(...targets.map(target => {
-      const tick = document.createElement('button');
       const older = target === history?.button;
-      tick.type = 'button';
-      tick.className = older ? 'rail-older' : 'rail-tick';
+      const tick = createButton(older ? 'rail-older' : 'rail-tick');
       tick.setAttribute('aria-label', older ? '加载更早的消息' : '跳转到消息，' + preview(target));
       tick.tabIndex = -1;
       tick.onpointerenter = () => showPreview(tick, target);

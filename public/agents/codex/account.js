@@ -4,7 +4,7 @@ import { createLatestRequestGate } from "../../app/ui/core.js";
 import { appendQuotaWindow, quotaTime } from "../../app/ui/quota.js";
 import { rpc } from "../../app/connection/bridge.js";
 import { $, element, setExpanded, state, toast } from "../../app/ui/context.js";
-import { syncPermissionControl } from "../../app/composer/models.js";
+import { features } from "../../app/connection/features.js";
 import { loadAccountUsage, visibleUsageDetails } from "../../app/ui/settings.js";
 
 const accountRequestGate = createLatestRequestGate();
@@ -118,9 +118,9 @@ function renderAccountUsage(usage, detail) {
   }
 }
 
-export function renderAccount(account) {
+function renderAccount(account) {
   state.account = account;
-  syncPermissionControl();
+  features.permissions?.syncPermissionControl();
   const button = $('#accountButton');
   button.hidden = true;
   $('#accountLogout').hidden = true;

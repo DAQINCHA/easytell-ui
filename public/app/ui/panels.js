@@ -6,13 +6,12 @@ import { icon as uiIcon } from "./icons.js";
 import { localDownloadUrl, renderFileMarkdown } from "../messages/rendering.js";
 import { beginPending, endPending } from "./motion.js";
 import { $, element, escapeHtml, setExpanded, state, toast } from "./context.js";
-import { closeToolsMenu, toggleAccountMenu } from "./settings.js";
+import { closeToolsMenu } from "./settings.js";
 import { setTeamWorkspaceMenuOpen } from "../workspace/team-groups.js";
 import { markThreadSeen, shortPath } from "../threads/list.js";
-import { renderSideTasks } from "../messages/timeline.js";
 
 let sidePanelReturnFocus = null;
-export const browserState = {history: [], index: -1, loadTimer: null, loadRequest: 0};
+const browserState = {history: [], index: -1, loadTimer: null, loadRequest: 0};
 
 function overlayPanelsEnabled() {
   return matchMedia('(max-width:1200px)').matches
@@ -180,9 +179,8 @@ export function navigateBrowser(value, {push = true} = {}) {
   $('#browserUrl').removeAttribute('aria-invalid');
   $('#browserUrl').value = url;
   if (push && browserState.history[browserState.index] !== url) {
-    browserState.history = browserState.history.slice(0, browserState.index+1);
-    browserState.history.push(url);
-    browserState.index = browserState.history.length-1
+    browserState.history.length = browserState.index + 1;
+    browserState.index = browserState.history.push(url) - 1;
   }
   const requestId = ++browserState.loadRequest, frame = $('#browserFrame');
   clearTimeout(browserState.loadTimer);
@@ -207,19 +205,7 @@ export function moveBrowserHistory(delta) {
   const next = browserState.index+delta;
   if (next < 0 || next >= browserState.history.length) return;
   browserState.index = next;
-  navigateBrowser(browserState.history[next], {push: false});
-  updateBrowserControls()
-}
-
-function openBrowserPanel() {
-  const tab = $('#utilityTab');
-  tab.textContent = '浏览器';
-  tab.dataset.sidePanelTab = 'browser';
-  tab.hidden = false;
-  setSidePanelOpen(true, false);
-  setSidePanelView('browser', '浏览器');
-  updateBrowserControls();
-  if (browserState.index < 0 && !overlayPanelsEnabled()) requestAnimationFrame(() => $('#browserUrl').focus())
+  if (!navigateBrowser(browserState.history[next], {push: false})) updateBrowserControls();
 }
 
 export function setSidePanelView(view, title) {
@@ -244,7 +230,7 @@ export function setSidePanelView(view, title) {
   $('#sidePanelTitle').textContent = title || (launcher ? '新标签页' : review ? '审阅' : $('#utilityTab').textContent);
   if (review) features.review?.renderChanges();
   if (files) renderSideFiles(true);
-  if (sideTask) renderSideTasks();
+  if (sideTask) features.subagents?.renderSideTasks();
   if (overlayPanelsEnabled() && document.body.classList.contains('side-panel-open')) requestAnimationFrame(() => $('#closeSidePanel').focus())
 }
 
@@ -328,17 +314,17 @@ export function renderSideFiles(force = false) {
 export function openUtilityPanel(kind) {
   if (kind === 'side-task' && !state.config.capabilities.subagents) return;
   if (kind === 'side-chat') return features.sideChat?.openSideChat();
-  if (kind === 'browser') {
-    openBrowserPanel();
-    return
-  }
-  const title = {'side-task': '子任务', files: '文件'}[kind];
+  const title = {'side-task': '子任务', files: '文件', browser: '浏览器'}[kind];
   if (!title) return;
   const tab = $('#utilityTab');
   tab.textContent = title;
   tab.dataset.sidePanelTab = kind;
   setSidePanelOpen(true, false);
   setSidePanelView(kind, title);
+  if (kind === 'browser') {
+    updateBrowserControls();
+    if (browserState.index < 0 && !overlayPanelsEnabled()) requestAnimationFrame(() => $('#browserUrl').focus());
+  }
 }
 
 export function setSidePanelOpen(open, reset = true) {
@@ -523,7 +509,7 @@ function syncSidebar() {
   if (!open) {
     if ($('#sidebar').contains(document.activeElement)) toggle.focus();
     setSidebarSearchOpen(false);
-    toggleAccountMenu(false);
+    features.account?.toggleAccountMenu(false);
     closeToolsMenu();
     setTeamWorkspaceMenuOpen(false);
   }

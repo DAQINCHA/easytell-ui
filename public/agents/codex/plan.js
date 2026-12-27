@@ -1,6 +1,6 @@
 import { agentStorage } from "../../app/connection/access.js";
 import { $, state, toast } from "../../app/ui/context.js";
-import { syncPermissionControl } from "../../app/composer/models.js";
+import { features } from "../../app/connection/features.js";
 import { showQuestionRecord } from "../../app/messages/questions.js";
 import { renderQueue } from "../../app/composer/queue.js";
 import { refreshComposerPlaceholder } from "../../app/workspace/picker.js";
@@ -13,7 +13,7 @@ export function setPlanMode(active) {
   state.planMode = Boolean(active);
   agentStorage.setItem('webui-plan', String(state.planMode));
   refreshComposerPlaceholder();
-  syncPermissionControl();
+  features.permissions?.syncPermissionControl();
   renderQueue()
 }
 
@@ -32,13 +32,7 @@ export function turnOptions() {
 // 计划模式的回答通过工具提交，不会形成一条用户消息。只在当前浏览器留存非保密内容。
 const planKey = threadId => 'easy-baton-plan-answers:' + threadId;
 
-function planAnswers(threadId) {
-  try {
-    const entries = JSON.parse(agentStorage.getItem(planKey(threadId)));
-    if (Array.isArray(entries)) return entries;
-  } catch {}
-  return [];
-}
+const planAnswers = threadId => agentStorage.getJSON(planKey(threadId), []);
 
 export function showPlanAnswers(turnId, entries = planAnswers(state.active?.id)) {
   const stream = state.turns.get(turnId)?.querySelector('.turn-event-stream');
@@ -63,7 +57,7 @@ export function savePlanAnswer({id, params}, values) {
   });
   if (threadId === state.active?.id) showPlanAnswers(turnId, entries);
   try {
-    agentStorage.setItem(planKey(threadId), JSON.stringify(entries));
+    agentStorage.setJSON(planKey(threadId), entries);
   } catch {
     toast('回答已提交，浏览器无法保存这条计划问答。');
   }

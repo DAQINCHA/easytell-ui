@@ -20,10 +20,7 @@ import { $, createButton, element, escapeHtml, hasComposerInput, state, toast } 
 import { attachDraftToThread, captureDraft, clearSentDraft, restoreDraft } from "./drafts.js";
 import { rpc } from "../connection/bridge.js";
 import {
-  closePermissionMenu,
   openModelMenu,
-  permissionThreadPolicy,
-  permissionTurnPolicy,
   renderContextUsage,
   renderModels,
   saveThreadModel,
@@ -230,14 +227,13 @@ function applyAutocompleteToken(match, replacement) {
 }
 
 export function selectSkill({id, name, path, source}, match) {
+  const input = $('#prompt');
   if (source === 'native') {
-    const input = $('#prompt');
     input.value = '/' + name + ' ' + input.value.slice(match?.end || 0).trimStart();
     input.focus();
     resizePrompt();
     return;
   }
-  const input = $('#prompt');
   const exists = state.composerMentions.some(item => item.id === id);
   if (!exists) {
     state.composerMentions.push({id, source:'skill', name, path, title:name, icon:'wrench'});
@@ -509,8 +505,15 @@ async function uploadAttachment(item, draftId) {
   }
 }
 
+// 已声明权限的入口必须使用它自己的策略。未完成加载时不能按默认权限发起请求。
+function permissionPolicy() {
+  if (!state.config.capabilities.permissions) return null;
+  if (!features.permissions) throw new Error('权限设置尚未就绪，请稍后重试');
+  return features.permissions;
+}
+
 function turnOptions(cwd) {
-  const policy = config.capabilities.permissions ? permissionTurnPolicy(cwd) : {};
+  const policy = permissionPolicy()?.permissionTurnPolicy(cwd);
   return {cwd, model:state.selectedModel, effort:$('#effortSelect').value || null, ...policy, ...features.plan?.turnOptions()};
 }
 
@@ -559,7 +562,7 @@ async function startConversation(cwd) {
   const projectless = state.projectless;
   const draft = composerDraftId;
   const result = await rpc('thread/start', {
-    cwd, model: state.selectedModel, ...permissionThreadPolicy(), sessionStartSource: 'startup',
+    cwd, model: state.selectedModel, ...permissionPolicy()?.permissionThreadPolicy(), sessionStartSource: 'startup',
     groupId:state.config.team ? currentFolder().id : undefined
   });
   if (state.active || draft !== composerDraftId) throw new Error('会话已切换，消息未发送');
@@ -640,6 +643,30 @@ export async function sendVersion(input, options) {
   } finally { submitting = false }
 }
 
+// 直接粘贴「/技能名 任务」时补上技能路径，重名时仍让用户选。
+function applySkillCommand(available, field, name, id, args) {
+  const exact = available.filter(skill => skill.name.toLowerCase() === id);
+  const matches = exact.length ? exact : available.filter(skill => skill.command.toLowerCase() === id);
+  if (!matches.length) return true;
+  const start = field.value.indexOf('/'), end = start + name.length + 1;
+  if (matches.length > 1) {
+    field.focus();
+    field.setSelectionRange(end, end);
+    updateComposerAutocomplete();
+    toast('有多个同名技能，请从列表中选择');
+    return false;
+  }
+  selectSkill(matches[0], {start, end});
+  return Boolean(args);
+}
+
+function webCommand(id) {
+  const builtin = slashCommands.find(item => item.id === id);
+  const template = state.library.templates.find(item => item.command === id);
+  const run = builtin?.run || directCommands.get(id);
+  if (builtin || template || run) return {builtin, template, run};
+}
+
 export async function sendDraft({insert = false, attachments = [], replay = false} = {}) {
   if (submitting) return;
   const field = $('#prompt');
@@ -650,46 +677,16 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
   if (!hasComposerInput() && !attachments.length) return;
   if (state.composerMentions.some(incompleteAttachment)) return;
   closeComposerAutocomplete();
-  closePermissionMenu();
+  features.permissions?.closePermissionMenu();
   const draft = composerDraftId;
   const cwd = currentComposerCwd() || state.config.home;
-  let command = !replay && text.match(/^\/([^\s/]+)(?:\s+([\s\S]+))?$/);
-  if (command && config.capabilities.nativeCommands && config.capabilities.skills) {
-    // A registered native command can share its name with a web shortcut.
-    const before = field.value;
-    submitting = true;
-    try {
-      const commands = await workspaceSkills(cwd);
-      if (commands.some(item => item.name === command[1])) command = null;
-    } catch (error) {
-      return toast(error.message);
-    } finally { submitting = false }
-    if (draft !== composerDraftId || origin !== state.active?.id || field.value !== before) return;
-  }
+  const command = !replay && text.match(/^\/([^\s/]+)(?:\s+([\s\S]+))?$/);
   if (command) {
-    const id = command[1].toLowerCase();
-    const builtin = slashCommands.find(item => item.id === id);
-    if (builtin && !supported(builtin)) return toast('当前 Agent 不支持' + builtin.requires);
-    if (id === 'side') return runSideCommand(command[2]);
-    const shortcut = customCommands().find(item => item.id === id);
-    if (shortcut) {
-      text = [shortcut.template.text, command[2]].filter(Boolean).join('\n');
-    } else if (id === 'plan' && command[2]) {
-      features.plan?.setPlanMode(true);
-      text = command[2];
-    } else if (builtin || directCommands.has(id)) {
-      if (command[2]) return toast('该命令不接受额外内容');
-      if (id === 'compact') {
-        const reason = compactBlockReason();
-        if (reason) return toast(reason);
-      }
-      field.value = '';
-      resizePrompt();
-      const run = builtin?.run || directCommands.get(id);
-      run();
-      return;
-    } else if (config.capabilities.skills && !config.capabilities.nativeCommands) {
-      // 直接粘贴「/技能名 任务」或点发送时也要附上技能路径。
+    const [, name, args] = command, id = name.toLowerCase();
+    // 原生命令优先于网页快捷指令，普通技能则排在网页快捷指令后面。
+    const native = config.capabilities.skills && config.capabilities.nativeCommands;
+    let web = !native && webCommand(id);
+    if (!web && config.capabilities.skills) {
       const before = field.value;
       let available;
       submitting = true;
@@ -700,22 +697,34 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
       } finally {
         submitting = false;
       }
-      if (draft !== composerDraftId || origin !== state.active?.id || field.value !== before ||
-          cwd !== (currentComposerCwd() || state.config.home)) return;
-      const exact = available.filter(skill => skill.name.toLowerCase() === id);
-      const matches = exact.length ? exact : available.filter(skill => skill.command.toLowerCase() === id);
-      if (matches.length) {
-        const start = before.indexOf('/');
-        const end = start + command[1].length + 1;
-        if (matches.length > 1) {
-          field.focus();
-          field.setSelectionRange(end, end);
-          updateComposerAutocomplete();
-          return toast('有多个同名技能，请从列表中选择');
-        }
-        selectSkill(matches[0], {start, end});
-        if (!command[2]) return;
+      if (draft !== composerDraftId || origin !== state.active?.id || field.value !== before) return;
+      if (native) {
+        if (!available.some(item => item.name === name)) web = webCommand(id);
+      } else {
+        if (cwd !== (currentComposerCwd() || state.config.home)) return;
+        if (!applySkillCommand(available, field, name, id, args)) return;
         text = field.value.trim();
+      }
+    }
+    if (web) {
+      const {builtin, template, run} = web;
+      if (builtin && !supported(builtin)) return toast('当前 Agent 不支持' + builtin.requires);
+      if (id === 'side') return runSideCommand(args);
+      if (template) {
+        text = [template.text, args].filter(Boolean).join('\n');
+      } else if (id === 'plan' && args) {
+        features.plan?.setPlanMode(true);
+        text = args;
+      } else {
+        if (args) return toast('该命令不接受额外内容');
+        if (id === 'compact') {
+          const reason = compactBlockReason();
+          if (reason) return toast(reason);
+        }
+        field.value = '';
+        resizePrompt();
+        run();
+        return;
       }
     }
   }

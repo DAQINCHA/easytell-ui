@@ -1,6 +1,6 @@
 import { agentFetch } from "../connection/access.js";
 import { $, createButton, formatAge, state, toast } from '../ui/context.js';
-import { agentMessageText } from '../../shared/agent-messages.js';
+import { searchableText } from '../../shared/agent-messages.js';
 import { openThread, stopHistoryAnchor } from './history.js';
 import { loadTurnForJump } from '../messages/message-rail.js';
 import { shortPath, titleOf } from './list.js';
@@ -73,12 +73,10 @@ async function openMatch({thread, turnId, itemId, role, query}) {
   let item = state.items.get(itemId);
   // 老记录可能有不同的消息编号，用原文查找，避免 Markdown 隐藏链接等内容。
   if (!item) {
-    const entry = turn.items?.find(entry => {
-      if (entry.type !== (role === 'user' ? 'userMessage' : 'agentMessage')) return false;
-      const text = role === 'user' ? (entry.content || []).filter(part => part.type === 'text')
-        .map(part => part.text).join('\n') : agentMessageText(entry);
-      return text.replace(/\s+/g, ' ').toLowerCase().includes(query.toLowerCase());
-    });
+    const type = role === 'user' ? 'userMessage' : 'agentMessage';
+    const needle = query.toLowerCase();
+    const entry = turn.items?.find(item => item.type === type &&
+      searchableText(item).replace(/\s+/g, ' ').toLowerCase().includes(needle));
     item = state.items.get(entry?.id);
   }
   if (!item) return toast('找不到匹配的消息，请重新搜索');

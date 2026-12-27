@@ -1,4 +1,4 @@
-import { checkCliUpdate, renderAgentUsage } from "../connection/agent.js";
+import { checkCliUpdate } from "../connection/agent.js";
 import { features } from "../connection/features.js";
 import { icon, iconSvg } from "./icons.js";
 import { themeButtonState, themes } from "./i18n.js";
@@ -31,12 +31,8 @@ export async function loadAccountUsage() {
   const root = visibleUsageDetails();
   if (!root || document.hidden) return;
   clearTimeout(accountUsageRefreshTimer);
-  renderAgentUsage(root);
+  features.cacheUsage?.renderAgentUsage(root);
   return features.account?.loadUsage(root);
-}
-
-export function toggleAccountMenu(force) {
-  features.account?.toggleAccountMenu(force);
 }
 
 export function scheduleAccountUsageRefresh() {
@@ -139,7 +135,7 @@ export function initToolsMenu() {
   for (const picker of menu.querySelectorAll('.tool-picker')) initToolPicker(picker);
   button.onclick = () => {
     if (!menu.hidden) return closeToolsMenu();
-    toggleAccountMenu(false);
+    features.account?.toggleAccountMenu(false);
     setExpanded(button, menu, true);
     menu.scrollTop = 0;
     $('#sidebarUsageDetails').replaceChildren();

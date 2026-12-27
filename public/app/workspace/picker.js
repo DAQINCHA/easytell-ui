@@ -3,7 +3,7 @@ import { resolveComposerPlaceholder } from "../ui/core.js";
 import { icon as uiIcon } from "../ui/icons.js";
 import { beginPending } from "../ui/motion.js";
 import { $, createButton, escapeHtml, setExpanded, state } from "../ui/context.js";
-import { loadPermissionProfiles } from "../composer/models.js";
+import { features } from "../connection/features.js";
 import { renderSideFiles, setSidebarOpen } from "../ui/panels.js";
 import { folderOptions, setTeamWorkspaceMenuOpen, syncGroupControl } from "./team-groups.js";
 import { listWorkspaces, rememberedThreadId, renderRemovedWorkspaces, restoreSelectedWorkspace, shortPath, showEmpty, startNewTask } from "../threads/list.js";
@@ -60,13 +60,8 @@ function renderFavorites() {
 }
 
 function readFavorites() {
-  let paths;
-  try {
-    paths = JSON.parse(agentStorage.getItem(favoritesKey) || '[]');
-  } catch {
-    paths = [];
-  }
-  favorites = new Set(Array.isArray(paths) ? paths.filter(path => typeof path === 'string' && path.startsWith('/')) : []);
+  const paths = agentStorage.getJSON(favoritesKey, []);
+  favorites = new Set(paths.filter(path => typeof path === 'string' && path.startsWith('/')));
   renderFavorites();
 }
 
@@ -75,7 +70,7 @@ function saveFavorite(path, add) {
   if (add) next.add(path);
   else next.delete(path);
   try {
-    agentStorage.setItem(favoritesKey, JSON.stringify([...next]));
+    agentStorage.setJSON(favoritesKey, [...next]);
   } catch {
     alert('无法保存收藏，请检查浏览器是否允许此网站存储数据。');
     return;
@@ -286,7 +281,7 @@ export function setWorkspace(path, {remember = true} = {}) {
   if (remember) tabSelection.setItem('easy-baton-project', path ?? '~');
   syncProjectControl();
   if (!state.active) showEmpty();
-  loadPermissionProfiles();
+  features.permissions?.loadPermissionProfiles();
   renderSideFiles()
 }
 

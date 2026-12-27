@@ -236,29 +236,12 @@ export async function notifyTaskCompleted(params) {
   if ($('#taskNotifications').dataset.enabled !== 'true') return;
   const thread = await taskNotificationThread(params, rpc, cachedThread(threadId));
   if (origin !== state || !thread) return;
-  const id = thread.id + ':' + turn.id;
-  const failed = turn.status === 'failed';
-  const workspace = threadWorkspaceName(thread);
-  const label = (failed ? '任务失败' : '任务完成') + ' · ' + workspace;
-  const title = thread.name?.trim() || '新对话';
+  const entry = {
+    id:thread.id + ':' + turn.id, threadId, kind:turn.status,
+    title:thread.name?.trim() || '新对话', workspace:threadWorkspaceName(thread)
+  };
   scheduleNotice(() => {
-    if (origin !== state || $('#taskNotifications').dataset.enabled !== 'true' || !claimNotice(id)) return;
-    if ($('#notifySound').checked) {
-      try { playSound(failed) } catch {}
-    }
-    if ($('#notifySystem').checked && (!document.hasFocus() || document.hidden)) {
-      try {
-        // 锁屏通知只展示标题，不拿首条消息正文当作替代。
-        const notice = new Notification(label, {body: title, tag: 'baton-' + state.config.agent.id + '-' + id, silent: true});
-        notice.onclick = () => {
-          notice.close();
-          window.focus();
-          if (origin.config.agent.id === state.config.agent.id) visitThread(threadId);
-        };
-        return;
-      } catch {}
-    }
-    if ($('#notifyBanner').checked) showBanner(thread, label, turn.status);
+    if (origin === state && $('#taskNotifications').dataset.enabled === 'true') deliverNotice(thread, entry);
   });
 }
 
@@ -266,6 +249,9 @@ export async function notifyTaskCompleted(params) {
 const activity = new Map();
 
 function activitySettings(source) {
+  if (!source) return {
+    banner:$('#notifyBanner').checked, sound:$('#notifySound').checked, system:$('#notifySystem').checked
+  };
   return {
     banner:enabled(source, preferenceKeys.notifyBanner),
     sound:AudioEngine && enabled(source, preferenceKeys.notifySound),
@@ -274,27 +260,33 @@ function activitySettings(source) {
   };
 }
 
-function deliverActivity(source, entry, thread) {
+function deliverNotice(thread, entry, source) {
   if (entry.resolved || !claimNotice(entry.id, source)) return;
   const {banner, sound, system} = activitySettings(source);
-  const {kind, pendingId} = entry;
+  const {kind, pendingId, threadId} = entry;
+  const agentId = source?.id ?? state.config.agent.id;
   const failed = kind === 'failed';
   const action = waitingStates[kind]?.label || (failed ? '任务失败' : '任务完成');
-  const label = [source.name, action, threadWorkspaceName(thread)].join(' · ');
+  const label = (source ? source.name + ' · ' : '') + action + ' · ' + (entry.workspace ?? threadWorkspaceName(thread));
   if (sound) {
     try { playSound(failed) } catch {}
   }
   if (system && (document.hidden || !document.hasFocus())) {
     try {
+      // 锁屏通知只展示标题，不拿首条消息正文当作替代。
       const notice = new Notification(label, {
-        body:thread.name?.trim() || '新对话', tag:'baton-' + source.id + '-' + entry.id, silent:true
+        body:entry.title || thread.name?.trim() || '新对话', tag:'baton-' + agentId + '-' + entry.id, silent:true
       });
       if (pendingId) entry.system = notice;
       notice.onclick = async () => {
         notice.close();
         if (entry.resolved) return;
         window.focus();
-        if (await openActivityThread(source.id, thread.id) === false && !entry.resolved &&
+        if (!source) {
+          if (agentId === state.config.agent.id) visitThread(threadId);
+          return;
+        }
+        if (await openActivityThread(agentId, threadId) === false && !entry.resolved &&
             enabled(source, preferenceKeys.notifyBanner)) showBanner(thread, label, kind, pendingId, source, true);
       };
       return;
@@ -321,7 +313,7 @@ async function prepareActivity(source, entry) {
     }, delay);
     return;
   }
-  scheduleNotice(() => deliverActivity(source, entry, thread));
+  scheduleNotice(() => deliverNotice(thread, entry, source));
 }
 
 export function receiveActivityNotices(message) {

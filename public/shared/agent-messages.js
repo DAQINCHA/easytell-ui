@@ -4,6 +4,16 @@ import { internalMessageBlocks } from "../agents/registry.js";
 export const questionKey = (threadId, itemId) => "question:" + JSON.stringify([threadId, itemId]);
 export const requestKey = ({threadId, turnId} = {}, id) => "request:" + JSON.stringify([threadId, turnId || null, id]);
 
+export function textParts(parts) {
+  const lines = [];
+  for (const part of parts) if (part.type === "text") lines.push(part.text);
+  return lines.join("\n");
+}
+
+export function searchableText(item) {
+  return item.type === "userMessage" ? textParts(item.content || []) : agentMessageText(item);
+}
+
 export function agentMessageText(item = {}, fallback = "") {
   let text;
   if (typeof item.text === "string") text = item.text;

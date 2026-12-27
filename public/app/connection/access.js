@@ -41,6 +41,14 @@ export const agentStorage = {
   getItem:key => localStorage.getItem(agentKey(key)),
   setItem:(key, value) => localStorage.setItem(agentKey(key), value),
   removeItem:key => localStorage.removeItem(agentKey(key)),
+  getJSON(key, fallback) {
+    try {
+      const value = JSON.parse(agentStorage.getItem(key));
+      if (value && typeof value === 'object' && Array.isArray(value) === Array.isArray(fallback)) return value;
+    } catch {}
+    return fallback;
+  },
+  setJSON:(key, value) => agentStorage.setItem(key, JSON.stringify(value)),
 };
 
 // 新标签页沿用上次打开的位置。此后只用当前标签页的选择，

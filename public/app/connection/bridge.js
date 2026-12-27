@@ -9,7 +9,8 @@ import { createBridgeError } from "../../shared/bridge-errors.js";
 import { beginPending, endPending } from "../ui/motion.js";
 import { $, state, toast } from "../ui/context.js";
 import { onNotification, onServerRequest, resolveServerRequest } from "./events.js";
-import { loadPermissionProfiles, receiveThreadModel, renderModels, syncModelLabel } from "../composer/models.js";
+import { features } from "./features.js";
+import { receiveThreadModel, renderModels, syncModelLabel } from "../composer/models.js";
 import { loadAccount } from "../ui/settings.js";
 import {
   loadThreadSummaries,
@@ -242,7 +243,7 @@ async function loadInitial() {
   const origin = config;
   const events = state.events;
   loadAccount();
-  const permissions = loadPermissionProfiles({refresh: true});
+  const permissions = features.permissions?.loadPermissionProfiles({refresh: true});
   const restore = restoreLastThread();
   const list = $('#threadList'), modelButton = $('#modelButton');
   const finishList = beginPending(list), finishModels = beginPending(modelButton);

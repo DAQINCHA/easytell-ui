@@ -26,16 +26,13 @@ import { $, resetAgentState, scrollBottom, state, toast } from "./ui/context.js"
 import { openThread } from "./threads/history.js";
 import {
   closeModelMenu,
-  closePermissionMenu,
   renderContextUsage,
   resetAgentModels,
   syncModelLabel,
-  syncPermissionControl,
   toggleModelMenu
 } from "./composer/models.js";
 import { initTaskNotifications, syncTaskNotifySettings } from "./ui/notifications.js";
 import {
-  browserState,
   closeImageViewer,
   moveBrowserHistory,
   navigateBrowser,
@@ -58,8 +55,7 @@ import {
   initToolsMenu,
   loadAccountUsage,
   resetAgentSettings,
-  scheduleAccountUsageRefresh,
-  toggleAccountMenu
+  scheduleAccountUsageRefresh
 } from "./ui/settings.js";
 import { leaveAgentThreads, regenerateTitle, restoreAgentThreads, setAgentThreadTarget, startNewTask } from "./threads/list.js";
 import {
@@ -111,7 +107,7 @@ $('#browserAddressForm').onsubmit = event => {
 };
 $('#browserBack').onclick = () => moveBrowserHistory(-1);
 $('#browserForward').onclick = () => moveBrowserHistory(1);
-$('#browserRefresh').onclick = () => browserState.index >= 0 && navigateBrowser(browserState.history[browserState.index], {push: false});
+$('#browserRefresh').onclick = () => moveBrowserHistory(0);
 $('#composer').addEventListener('submit', submitPrompt);
 $('#prompt').addEventListener('input', handlePromptInput);
 $('#prompt').addEventListener('keydown', handlePromptKeydown);
@@ -134,13 +130,10 @@ $('#folderFavorite').onclick = toggleFolderFavorite;
 $('#folderConfirm').onclick = useSelectedFolder;
 document.addEventListener('error', handleImageError, true);
 $('#closeImageViewer').onclick = closeImageViewer;
-$('#imageViewerImage').onload = () => {
-  $('#imageViewerImage').hidden = false;
-  $('#imageViewerError').hidden = true
-};
-$('#imageViewerImage').onerror = () => {
-  $('#imageViewerImage').hidden = true;
-  $('#imageViewerError').hidden = false
+$('#imageViewerImage').onload = $('#imageViewerImage').onerror = event => {
+  const failed = event.type === 'error';
+  event.currentTarget.hidden = failed;
+  $('#imageViewerError').hidden = !failed;
 };
 $('#imageViewer').addEventListener('click', event => {
   if (event.target === event.currentTarget) closeImageViewer()
@@ -157,12 +150,13 @@ $('#sidebarSearchButton').onclick = event => {
   event.stopPropagation();
   setSidebarSearchOpen($('#sidebarSearchPanel').hidden)
 };
-$('#sidebarSearchClose').onclick = () => {
+function closeSidebarSearch() {
   setSidebarSearchOpen(false);
   $('#sidebarSearchButton').focus();
-};
+}
+$('#sidebarSearchClose').onclick = closeSidebarSearch;
 function openUsage() {
-  toggleAccountMenu(false);
+  features.account?.toggleAccountMenu(false);
   $('#usageDetails').replaceChildren();
   $('#usageDialog').showModal();
   renderContextUsage();
@@ -218,20 +212,15 @@ document.addEventListener('click', event => {
   }
   const citation = target?.closest('a[data-file-reference]');
   const preview = target?.closest('a[data-file-preview]');
-  if (preview) {
-    event.preventDefault();
-    void openFilePreview(preview);
-  }
-  if (citation) {
-    event.preventDefault();
-  }
+  if (preview || citation) event.preventDefault();
+  if (preview) void openFilePreview(preview);
 });
 document.addEventListener('click', e => {
   const path = e.composedPath();
   if (!path.includes($('#workspacePicker'))) closeWorkspaceMenu();
   if (!path.includes($('#modelPicker'))) closeModelMenu();
-  if (!path.includes($('#permissionPicker'))) closePermissionMenu();
-  if (!path.includes($('#accountMenu')) && !path.includes($('#accountButton'))) toggleAccountMenu(false);
+  if (!path.includes($('#permissionPicker'))) features.permissions?.closePermissionMenu();
+  if (!path.includes($('#accountMenu')) && !path.includes($('#accountButton'))) features.account?.toggleAccountMenu(false);
   if (!['#sidebarSearchPanel', '#sidebarSearchButton', '#threadSearchResults', '#archiveDialog'].some(selector => path.includes($(selector)))) {
     setSidebarSearchOpen(false);
   }
@@ -247,9 +236,7 @@ addEventListener('keydown', e => {
     if (e.defaultPrevented) return;
     if (!$('#sidebarSearchPanel').hidden) {
       e.preventDefault();
-      setSidebarSearchOpen(false);
-      $('#sidebarSearchButton').focus();
-      return
+      return closeSidebarSearch();
     }
     if (document.body.classList.contains('mobile-sidebar-open')) {
       e.preventDefault();
@@ -257,8 +244,8 @@ addEventListener('keydown', e => {
       return
     }
     closeModelMenu();
-    closePermissionMenu();
-    toggleAccountMenu(false);
+    features.permissions?.closePermissionMenu();
+    features.account?.toggleAccountMenu(false);
     if (document.body.classList.contains('side-panel-open')) setSidePanelOpen(false);
   }
   if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
@@ -372,7 +359,7 @@ function startAgent() {
     return;
   }
   const savedProject = config.team ? null : tabSelection.getItem('easy-baton-project');
-  syncPermissionControl();
+  features.permissions?.syncPermissionControl();
   setWorkspace(config.projectless || savedProject === '~' ? null : savedProject || config.defaultCwd || '.');
   refreshComposerPlaceholder();
   syncModelLabel();

@@ -3,7 +3,6 @@ import { features } from "../connection/features.js";
 import { icon } from "../ui/icons.js";
 import { createModelPreferences } from "../ui/core.js";
 import { $, createButton, escapeHtml, setExpanded, state, toast } from "../ui/context.js";
-import { renderAgentUsage } from "../connection/agent.js";
 import { rpc } from "../connection/bridge.js";
 import { rememberedThreadId } from "../threads/list.js";
 
@@ -202,9 +201,9 @@ export function renderContextUsage() {
     $('#usageThread').hidden = !threadId;
     $('#usageThreadId').textContent = threadId || '';
     $('#usageContext').textContent = summary;
-    if (state.config.capabilities.cacheUsage) renderAgentUsage($('#usageDetails'));
+    if (state.config.capabilities.cacheUsage) features.cacheUsage?.renderAgentUsage($('#usageDetails'));
   }
-  if (state.config.capabilities.cacheUsage && !$('#toolsMenu').hidden) renderAgentUsage($('#sidebarUsageDetails'));
+  if (state.config.capabilities.cacheUsage && !$('#toolsMenu').hidden) features.cacheUsage?.renderAgentUsage($('#sidebarUsageDetails'));
 }
 
 function menuTitle(text, back = false) {
@@ -268,16 +267,3 @@ export function toggleModelMenu() {
 export function closeModelMenu() {
   setExpanded($('#modelButton'), $('#modelMenu'), false);
 }
-
-// 已声明权限的入口必须使用它自己的策略。未完成加载时不能按默认权限发起请求。
-function permissionPolicy() {
-  if (!state.config.capabilities.permissions) return null;
-  if (!features.permissions) throw new Error('权限设置尚未就绪，请稍后重试');
-  return features.permissions;
-}
-
-export const permissionThreadPolicy = () => permissionPolicy()?.permissionThreadPolicy() ?? {};
-export const permissionTurnPolicy = cwd => permissionPolicy()?.permissionTurnPolicy(cwd) ?? {};
-export const loadPermissionProfiles = options => features.permissions?.loadPermissionProfiles(options);
-export const syncPermissionControl = () => features.permissions?.syncPermissionControl();
-export const closePermissionMenu = () => features.permissions?.closePermissionMenu();

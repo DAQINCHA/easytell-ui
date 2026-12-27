@@ -28,7 +28,7 @@ import {
   threadContentReady,
   withSidebarProject
 } from "./list.js";
-import { renderOpeningMessages, renderSideTasks, renderTurn } from "../messages/timeline.js";
+import { renderOpeningMessages, renderTurn } from "../messages/timeline.js";
 
 let conversationRead;
 const pendingThreadSubscriptions = new Set();
@@ -82,7 +82,7 @@ function paintReadHistory(thread, root) {
   if (alreadyLive) {
     const order = new Map((thread.turns || []).map((turn, index) => [turn.id, index]));
     const rank = node => order.get(node.dataset.userTurnId || node.dataset.turnId) ?? Infinity;
-    const nodes = [...root.children], sorted = [...nodes].sort((a, b) => rank(a)-rank(b));
+    const sorted = [...root.children].sort((a, b) => rank(a) - rank(b));
     let cursor = root.firstElementChild;
     for (const node of sorted) {
       if (node === cursor) cursor = cursor.nextElementSibling; else root.insertBefore(node, cursor)
@@ -237,7 +237,10 @@ function previewAnchor(root, preview) {
 function addHistoryControl(threadId, cursor) {
   if (!cursor) return;
   const button = createButton('load-older');
-  const history = {threadId, cursor, button, controls: [button], retryRequired: false};
+  // 只在还能翻页时保留索引，翻页去重和跨页跳转共用。收到新快照时同步更新。
+  const byId = new Map();
+  for (const turn of state.active.turns || []) if (!byId.has(turn.id)) byId.set(turn.id, turn);
+  const history = {threadId, cursor, button, byId, controls: [button], retryRequired: false};
   state.turnWindow = history;
   $('#conversation').prepend(button);
   for (const target of ['#changeList', '#sideTaskList']) {
@@ -308,6 +311,7 @@ function prependHistory(turns, history, nextCursor) {
     const restore = preserveHistoryAnchor(root, anchor, staging.querySelectorAll('img, .reply-videos'));
     button.after(...staging.childNodes);
     state.active.turns.unshift(...turns);
+    for (const turn of turns) if (!history.byId.has(turn.id)) history.byId.set(turn.id, turn);
     history.cursor = nextCursor;
     if (!nextCursor) {
       button.remove();
@@ -327,7 +331,7 @@ function prependHistory(turns, history, nextCursor) {
         }
       }
     }
-    if (newerTasks.size) renderSideTasks();
+    if (newerTasks.size) features.subagents?.renderSideTasks();
     for (const [id, diff] of newerReviews) state.turnDiffs.set(id, diff);
     if (review) state.activeReview = review;
     features.review?.renderChanges();
@@ -348,8 +352,7 @@ async function fetchOlderTurns(history) {
   try {
     const page = await historyPage(threadId, cursor);
     if (!current()) return;
-    const known = new Set(state.active.turns.map(turn => turn.id));
-    const older = page.turns.filter(turn => !known.has(turn.id) && !state.turns.has(turn.id));
+    const older = page.turns.filter(turn => !history.byId.has(turn.id) && !state.turns.has(turn.id));
     prependHistory(older, history, page.nextCursor);
     history.retryRequired = false;
     return true;
