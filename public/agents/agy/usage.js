@@ -1,5 +1,5 @@
 import { rpc } from "../../app/connection/bridge.js";
-import { $, state } from "../../app/ui/context.js";
+import { $, element, state } from "../../app/ui/context.js";
 import { appendQuotaWindow, quotaTime } from "../../app/ui/quota.js";
 import { visibleUsageDetails } from "../../app/ui/settings.js";
 
@@ -42,13 +42,9 @@ function render(root) {
     appendGroup(root, group);
     return;
   }
-  const source = document.createElement('small');
-  source.textContent = '上次查询 · ' + quotaTime(checkedAt, false);
-  root.append(source);
+  root.append(element('small', undefined, '上次查询 · ' + quotaTime(checkedAt, false)));
   for (const group of groups) {
-    const heading = document.createElement('h3');
-    heading.textContent = groupLabel(group.name);
-    root.append(heading);
+    root.append(element('h3', undefined, groupLabel(group.name)));
     appendGroup(root, group);
   }
 }

@@ -3,7 +3,7 @@ import { agentFetch, apiPath } from "../../app/connection/access.js";
 import { createLatestRequestGate } from "../../app/ui/core.js";
 import { appendQuotaWindow, quotaTime } from "../../app/ui/quota.js";
 import { rpc } from "../../app/connection/bridge.js";
-import { $, state, toast } from "../../app/ui/context.js";
+import { $, element, setExpanded, state, toast } from "../../app/ui/context.js";
 import { syncPermissionControl } from "../../app/composer/models.js";
 import { loadAccountUsage, visibleUsageDetails } from "../../app/ui/settings.js";
 
@@ -108,9 +108,7 @@ function renderAccountUsage(usage, detail) {
     return;
   }
   if (usage.recordedAt) {
-    const source = document.createElement('small');
-    source.textContent = (compact ? '' : state.config.agent.name + ' ') + '最近记录 · ' + quotaTime(usage.recordedAt, compact);
-    detail.append(source);
+    detail.append(element('small', undefined, (compact ? '' : state.config.agent.name + ' ') + '最近记录 · ' + quotaTime(usage.recordedAt, compact)));
   }
   for (const [duration, name] of [[300, '5 小时'], [10080, '本周']]) {
     const limit = windows.find(item => item.windowDurationMins === duration);
@@ -149,6 +147,5 @@ export function renderAccount(account) {
 export function toggleAccountMenu(force) {
   const menu = $('#accountMenu');
   const open = Boolean(state.config.capabilities.account && (force ?? menu.hidden));
-  menu.hidden = !open;
-  $('#accountButton').setAttribute('aria-expanded', String(open));
+  setExpanded($('#accountButton'), menu, open);
 }

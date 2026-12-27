@@ -139,10 +139,7 @@ export function initThreadSearch(openArchives) {
       const before = list.childElementCount;
       try {
         do {
-          const response = await agentFetch('/api/threads/search', {
-            method:'POST', signal, cache:'no-store', headers:{'Content-Type':'application/json'},
-            body:JSON.stringify({query, cursor})
-          });
+          const response = await agentFetch('/api/threads/search', {json:{query, cursor}, signal, cache:'no-store'});
           if (response.status === 404) throw new Error('请重启 WebUI 服务以启用全文搜索');
           const page = await response.json();
           if (signal.aborted) return;

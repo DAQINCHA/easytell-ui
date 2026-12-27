@@ -1,8 +1,8 @@
-import { $, createButton, hasComposerInput, state, toast } from "../ui/context.js";
+import { $, createButton, element, hasComposerInput, state, toast } from "../ui/context.js";
 import { rpc } from "../connection/bridge.js";
-import { closeComposerAutocomplete, renderContextTray } from "./input.js";
+import { closeComposerAutocomplete, refreshComposer } from "./input.js";
 import { appendWithdrawnDraft } from "./drafts.js";
-import { activeTurnId, resizePrompt } from "../connection/sync.js";
+import { activeTurnId } from "../connection/sync.js";
 
 // 按队列编号保留发送前的原稿，避免撤回时把快捷命令、引用标签还原成展开后的文本。
 const draftsByAgent = new Map();
@@ -32,8 +32,7 @@ async function withdraw(threadId, id) {
   const {withdrawn} = await rpc('host/queue', {threadId, id, action:submitted ? 'cancel' : 'withdraw'});
   if (!appendWithdrawnDraft(threadId, submitted, withdrawn)) return;
   closeComposerAutocomplete();
-  renderContextTray();
-  resizePrompt();
+  refreshComposer();
   const field = $('#prompt');
   field.focus({preventScroll:true});
   field.setSelectionRange(field.value.length, field.value.length);
@@ -109,8 +108,7 @@ export function renderQueue() {
   panel.replaceChildren();
   if (!count) return;
   const head = document.createElement('div');
-  const caption = document.createElement('strong');
-  caption.textContent = count + ' 条待发送' + (queue.paused ? ' · ' + queue.paused : '');
+  const caption = element('strong', undefined, count + ' 条待发送' + (queue.paused ? ' · ' + queue.paused : ''));
   head.append(caption, queue.paused ? control('继续', 'resume') : control('暂停', 'pause'));
   panel.append(head);
   for (const [index, item] of queue.items.entries()) {

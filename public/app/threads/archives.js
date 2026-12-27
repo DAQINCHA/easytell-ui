@@ -46,54 +46,22 @@ function setupRestore(button, thread, page) {
 }
 
 function archiveMessage(item) {
-  const message = document.createElement('div');
-  if (item.type === 'userMessage') {
-    message.className = 'user-message';
-    message.textContent = userInputSummary(item.content);
-  } else {
-    message.className = 'message-text';
-    // 预览不加载远程图片，也不触发工作区文件操作。
-    message.innerHTML = renderFileMarkdown(agentMessageText(item));
-  }
+  if (item.type === 'userMessage') return element('div', 'user-message', userInputSummary(item.content));
+  const message = element('div', 'message-text');
+  // 预览不加载远程图片，也不触发工作区文件操作。
+  message.innerHTML = renderFileMarkdown(agentMessageText(item));
   return message;
 }
 
-function loadPreview(page, thread, target) {
+function loadArchivePage(page, kind, label, load) {
   const more = page.querySelector('button');
-  let cursor = null;
   more.onclick = async () => {
     more.disabled = true;
-    more.textContent = target ? '正在定位消息…' : '正在加载消息…';
     try {
-      do {
-        const result = await historyPage(thread.id, cursor, 'summary');
-        if (!page.isConnected || !$('#archiveDialog').open) return;
-        const messages = document.createDocumentFragment();
-        let match;
-        for (const turn of result.turns) {
-          for (const item of turn.items || []) {
-            if (!['userMessage', 'agentMessage'].includes(item.type)) continue;
-            const node = archiveMessage(item);
-            if (target && turn.id === target.turnId && item.id === target.itemId) match = node;
-            messages.append(node);
-          }
-        }
-        const anchor = more.nextElementSibling;
-        const top = anchor?.getBoundingClientRect().top;
-        more.after(messages);
-        cursor = result.nextCursor;
-        more.hidden = !cursor;
-        if (anchor && !target) page.scrollTop += anchor.getBoundingClientRect().top - top;
-        if (match) {
-          revealMatch(page, match, target.query);
-          target = null;
-        }
-      } while (target && cursor);
-      if (target) $('#archiveError').textContent = '找不到这条消息，请重新搜索';
-      if (!more.nextElementSibling && !cursor) page.insertAdjacentHTML('beforeend', '<div class="list-state">暂无消息</div>');
-      more.textContent = '加载更早的消息';
+      await load(more);
+      more.textContent = label;
     } catch {
-      more.textContent = '消息加载失败，点击重试';
+      more.textContent = kind + '加载失败，点击重试';
     } finally {
       more.disabled = false;
     }
@@ -101,39 +69,62 @@ function loadPreview(page, thread, target) {
   more.click();
 }
 
-function loadArchives(list, preview) {
-  const more = list.querySelector('button');
+function loadPreview(page, thread, target) {
   let cursor = null;
-  more.onclick = async () => {
-    more.disabled = true;
-    more.textContent = '正在加载归档…';
-    try {
-      const result = await rpc('thread/list', {archived:true, cursor, limit:30, sortKey:'updated_at', sortDirection:'desc'});
-      if (!list.isConnected || !$('#archiveDialog').open) return;
-      if (cursor && cursor === result.nextCursor) throw new Error('归档页无效');
-      for (const thread of result.data) {
-        const row = element('div', 'archive-row');
-        row.innerHTML = '<button type="button"><span></span><small></small></button><button type="button"></button>';
-        const open = row.firstElementChild, title = titleOf(thread);
-        const path = thread.projectless ? '无项目' : shortPath(thread.cwd || '');
-        open.title = [title, path].filter(Boolean).join('\n');
-        open.firstElementChild.textContent = title;
-        open.lastElementChild.textContent = [formatAge(thread.updatedAt ?? thread.createdAt), thread.sidebarProject?.name || path].filter(Boolean).join(' · ');
-        open.onclick = () => preview(thread, null, open);
-        setupRestore(row.lastElementChild, thread, list);
-        more.before(row);
+  loadArchivePage(page, '消息', '加载更早的消息', async more => {
+    more.textContent = target ? '正在定位消息…' : '正在加载消息…';
+    do {
+      const result = await historyPage(thread.id, cursor, 'summary');
+      if (!page.isConnected || !$('#archiveDialog').open) return;
+      const messages = document.createDocumentFragment();
+      let match;
+      for (const turn of result.turns) {
+        for (const item of turn.items || []) {
+          if (!['userMessage', 'agentMessage'].includes(item.type)) continue;
+          const node = archiveMessage(item);
+          if (target && turn.id === target.turnId && item.id === target.itemId) match = node;
+          messages.append(node);
+        }
       }
+      const anchor = more.nextElementSibling;
+      const top = anchor?.getBoundingClientRect().top;
+      more.after(messages);
       cursor = result.nextCursor;
       more.hidden = !cursor;
-      more.textContent = '加载更多归档';
-      if (!cursor && !more.previousElementSibling) list.insertAdjacentHTML('beforeend', '<div class="list-state">暂无归档记录</div>');
-    } catch {
-      more.textContent = '归档加载失败，点击重试';
-    } finally {
-      more.disabled = false;
+      if (anchor && !target) page.scrollTop += anchor.getBoundingClientRect().top - top;
+      if (match) {
+        revealMatch(page, match, target.query);
+        target = null;
+      }
+    } while (target && cursor);
+    if (target) $('#archiveError').textContent = '找不到这条消息，请重新搜索';
+    if (!more.nextElementSibling && !cursor) page.insertAdjacentHTML('beforeend', '<div class="list-state">暂无消息</div>');
+  });
+}
+
+function loadArchives(list, preview) {
+  let cursor = null;
+  loadArchivePage(list, '归档', '加载更多归档', async more => {
+    more.textContent = '正在加载归档…';
+    const result = await rpc('thread/list', {archived:true, cursor, limit:30, sortKey:'updated_at', sortDirection:'desc'});
+    if (!list.isConnected || !$('#archiveDialog').open) return;
+    if (cursor && cursor === result.nextCursor) throw new Error('归档页无效');
+    for (const thread of result.data) {
+      const row = element('div', 'archive-row');
+      row.innerHTML = '<button type="button"><span></span><small></small></button><button type="button"></button>';
+      const open = row.firstElementChild, title = titleOf(thread);
+      const path = thread.projectless ? '无项目' : shortPath(thread.cwd || '');
+      open.title = [title, path].filter(Boolean).join('\n');
+      open.firstElementChild.textContent = title;
+      open.lastElementChild.textContent = [formatAge(thread.updatedAt ?? thread.createdAt), thread.sidebarProject?.name || path].filter(Boolean).join(' · ');
+      open.onclick = () => preview(thread, null, open);
+      setupRestore(row.lastElementChild, thread, list);
+      more.before(row);
     }
-  };
-  more.click();
+    cursor = result.nextCursor;
+    more.hidden = !cursor;
+    if (!cursor && !more.previousElementSibling) list.insertAdjacentHTML('beforeend', '<div class="list-state">暂无归档记录</div>');
+  });
 }
 
 export function openArchives(hit = null) {

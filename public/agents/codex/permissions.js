@@ -1,7 +1,7 @@
 import { agentStorage, tabSelection } from "../../app/connection/access.js";
 import { icon, iconSvg } from "../../app/ui/icons.js";
 import { createLatestRequestGate } from "../../app/ui/core.js";
-import { $, createButton, escapeHtml, state, toast } from "../../app/ui/context.js";
+import { $, createButton, escapeHtml, setExpanded, state, toast } from "../../app/ui/context.js";
 import { rpc } from "../../app/connection/bridge.js";
 import { closeModelMenu } from "../../app/composer/models.js";
 
@@ -215,14 +215,11 @@ function openPermissionMenu() {
   closeModelMenu();
   loadPermissionProfiles();
   syncPermissionControl();
-  $('#permissionMenu').hidden = false;
-  $('#modeButton').setAttribute('aria-expanded', 'true')
+  setExpanded($('#modeButton'), $('#permissionMenu'), true);
 }
 
 export function closePermissionMenu() {
-  const menu = $('#permissionMenu');
-  menu.hidden = true;
-  $('#modeButton').setAttribute('aria-expanded', 'false')
+  setExpanded($('#modeButton'), $('#permissionMenu'), false);
 }
 
 export function togglePermissionMenu() {

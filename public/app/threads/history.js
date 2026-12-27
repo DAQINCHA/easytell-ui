@@ -11,14 +11,15 @@ import { DEFAULT_TURN_PAGE_SIZE } from "../ui/core.js";
 import { beginPending, endPending, revealScene } from "../ui/motion.js";
 import { $, createButton, element, state, toast } from "../ui/context.js";
 import { pendingApprovals, rpc } from "../connection/bridge.js";
-import { beginComposerDraft, canSwitchWithAttachments, closeComposerAutocomplete, restoreComposerDraft } from "../composer/input.js";
+import { beginComposerDraft, canSwitchWithAttachments, restoreComposerDraft } from "../composer/input.js";
 import { onServerRequest } from "../connection/events.js";
 import { clearPendingQuestions, showQuestionReplies } from "../messages/questions.js";
-import { renderContextUsage, saveThreadModel } from "../composer/models.js";
+import { saveThreadModel } from "../composer/models.js";
 import { setMobileSidebarOpen } from "../ui/panels.js";
 import {
   addStartedThread,
   clearConversationRuntime,
+  switchConversation,
   rememberActiveThread,
   renderHeader,
   renderThreads,
@@ -51,8 +52,7 @@ function conversationNotice(message, kind) {
   const node = element('div', 'list-state conversation-loading conversation-notice');
   node.dataset.notice = kind;
   node.setAttribute('role', 'status');
-  const label = document.createElement('span');
-  label.textContent = message;
+  const label = element('span', undefined, message);
   if (kind === 'pending') {
     const shape = element('span', 'conversation-skeleton');
     shape.setAttribute('aria-hidden', 'true');
@@ -70,20 +70,6 @@ export function finishConversationRead() {
   endPending(root);
   root.querySelector(':scope > [data-notice=pending]')?.remove();
   $('#threadReadHint').hidden = true;
-}
-
-function prepareThread(summary) {
-  beginComposerDraft();
-  setActiveTurnId('');
-  state.active = summary;
-  state.turnWindow = null;
-  clearConversationRuntime();
-  state.changes.clear();
-  features.review?.resetReviewState();
-  closeComposerAutocomplete();
-  restoreComposerDraft();
-  renderContextUsage();
-  $('#conversation').replaceChildren();
 }
 
 function paintReadHistory(thread, root) {
@@ -399,7 +385,7 @@ export function openBranch(thread) {
   resetActiveThreadSync();
   // 分支、编辑和重试都从原会话当前的选择开始，之后各自保存。
   saveThreadModel(thread.id);
-  prepareThread(addStartedThread({...thread, canAcceptDirectInput: true}));
+  switchConversation(addStartedThread({...thread, canAcceptDirectInput: true}));
   rememberActiveThread(thread.id);
   renderHeader();
   renderThreads();
@@ -431,7 +417,7 @@ export async function openThread(id, fallbackSummary = null, {scrollToEnd = true
     rememberActiveThread(id);
     if (provisional) {
       const removeHistoryRow = state.active?.openedFromHistory;
-      prepareThread(summary);
+      switchConversation(summary);
       renderHeader();
       if (fromSidebar && !removeHistoryRow) selectSidebarThread(sidebarRow);
       else renderThreads();
@@ -465,9 +451,11 @@ export async function openThread(id, fallbackSummary = null, {scrollToEnd = true
     const restore = previewAnchor(root, preview);
     if (preview) preview.remove();
     resetActiveThreadSync();
-    if (!provisional) prepareThread(thread);
-    state.active = thread;
-    if (!provisional) rememberActiveThread(thread.id);
+    if (provisional) state.active = thread;
+    else {
+      switchConversation(thread);
+      rememberActiveThread(thread.id);
+    }
     renderHeader();
     if (!fromSidebar) renderThreads();
     paintReadHistory(thread, root);

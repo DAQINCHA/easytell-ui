@@ -42,18 +42,22 @@ import {
 import { upsertItem } from "../messages/timeline.js";
 import { openFolderPicker } from "../workspace/picker.js";
 
-const autocompleteState = {match: null, items: [], selected: 0, requestId: 0, message: '', pending: null};
-const slashCommandCatalog = () => [
-  {id: 'skills', title: '技能', description: '浏览全部技能，也可直接输入 /技能名', icon: 'wrench'},
+const autocompleteState = {match:null, items:[], selected:0, requestId:0, message:'', pending:null};
+const slashCommands = [
+  {id:'skills', title:'技能', description:'浏览全部技能，也可直接输入 /技能名', icon:'wrench',
+    requires:'技能列表', run:openSkills},
   {
-    id: 'plan', title: '计划模式', icon: 'list',
-    get description() { return state.planMode ? '退出计划模式，恢复原有权限' : '先制定计划，暂不修改文件' }
+    id:'plan', title:'计划模式', icon:'list', requires:'只读计划模式',
+    get description() { return state.planMode ? '退出计划模式，恢复原有权限' : '先制定计划，暂不修改文件' },
+    run:() => features.plan?.setPlanMode(!state.planMode)
   },
-  {id: 'side', title: '旁聊', description: '单独追问，不打断主任务', icon: 'sideChat'},
-  {id: 'compact', title: '压缩上下文', description: '保留关键信息，腾出上下文空间', icon: 'compress'},
-].filter(item => config.capabilities[item.id === 'side' ? 'sideChat' : item.id]);
+  {id:'side', title:'旁聊', description:'单独追问，不打断主任务', icon:'sideChat', capability:'sideChat', requires:'旁聊'},
+  {id:'compact', title:'压缩上下文', description:'保留关键信息，腾出上下文空间', icon:'compress',
+    requires:'压缩上下文', run:compactThread},
+];
+const supported = item => config.capabilities[item.capability || item.id];
 // 保留手动输入的命令，避免旧快捷指令被当作普通消息发送。
-const directCommands = new Set(['model', 'project', 'reasoning']);
+const directCommands = new Map([['model', openModelMenu], ['project', openFolderPicker], ['reasoning', openModelMenu]]);
 
 export function closeComposerAutocomplete() {
   const menu = $('#composerAutocomplete');
@@ -61,28 +65,23 @@ export function closeComposerAutocomplete() {
   menu.hidden = true;
   menu.replaceChildren();
   delete menu.dataset.type;
-  autocompleteState.match = null;
-  autocompleteState.pending = null;
-  autocompleteState.items = [];
-  autocompleteState.selected = 0;
-  autocompleteState.message = ''
+  Object.assign(autocompleteState, {match:null, pending:null, items:[], selected:0, message:''});
 }
 
-function renderComposerAutocomplete() {
-  const menu = $('#composerAutocomplete'), items = autocompleteState.items;
+function renderComposerAutocomplete(items, message = '', selected = 0) {
+  Object.assign(autocompleteState, {items, message, selected});
+  const menu = $('#composerAutocomplete');
   menu.innerHTML = '';
   menu.dataset.type = autocompleteState.match?.type || '';
   menu.setAttribute('aria-label', autocompleteState.match?.type === 'slash' ? '斜杠命令菜单' : '引用菜单');
   if (!items.length) {
-    const empty = document.createElement('div');
-    empty.className = 'autocomplete-empty';
-    empty.textContent = autocompleteState.message || (autocompleteState.match?.type === 'mention' ? '输入文件名进行搜索' : '没有匹配的命令');
-    menu.append(empty)
+    const fallback = menu.dataset.type === 'mention' ? '输入文件名进行搜索' : '没有匹配的命令';
+    menu.append(element('div', 'autocomplete-empty', message || fallback));
   } else for (const[index, item]of items.entries()) {
-    const button = createButton('autocomplete-item'+(index === autocompleteState.selected ? ' selected' : ''));
+    const button = createButton('autocomplete-item'+(index === selected ? ' selected' : ''));
     button.dataset.autocompleteId = item.id;
     button.role = 'option';
-    button.setAttribute('aria-selected', String(index === autocompleteState.selected));
+    button.setAttribute('aria-selected', String(index === selected));
     if (item.source === 'skill') {
       button.classList.add('autocomplete-skill');
       button.title = item.name;
@@ -100,7 +99,7 @@ function renderComposerAutocomplete() {
   if (menu.dataset.type === 'slash') syncCompactHint();
   menu.hidden = false;
   menu.scrollTop = 0;
-  if (autocompleteState.selected) menu.children[autocompleteState.selected]?.scrollIntoView({block:'nearest'});
+  if (selected) menu.children[selected]?.scrollIntoView({block:'nearest'});
 }
 
 export function currentComposerCwd() {
@@ -112,10 +111,7 @@ export function currentComposerCwd() {
 async function searchMentionSuggestions(match) {
   const query = match.query.trim(), requestId = ++autocompleteState.requestId;
   if (!query) {
-    autocompleteState.items = [];
-    autocompleteState.message = state.projectless && !state.active ? '先选择项目，再引用文件' : '输入文件名进行搜索';
-    renderComposerAutocomplete();
-    return
+    return renderComposerAutocomplete([], state.projectless && !state.active ? '先选择项目，再引用文件' : '输入文件名进行搜索');
   }
   const tasks = [], needle = query.toLowerCase(), cwd = currentComposerCwd();
   for (const thread of state.threads.values()) {
@@ -126,24 +122,10 @@ async function searchMentionSuggestions(match) {
     if (tasks.length === 5) break;
   }
   if (!cwd) {
-    autocompleteState.items = [
-      {
-        id: 'choose-project',
-        source: 'action',
-        title: '选择项目',
-        description: '选择项目后即可引用文件',
-        icon: 'folderOpen'
-      },
-      ...tasks
-    ];
-    autocompleteState.selected = 0;
-    autocompleteState.message = '';
-    renderComposerAutocomplete();
-    return
+    const choose = {id:'choose-project', source:'action', title:'选择项目', description:'选择项目后即可引用文件', icon:'folderOpen'};
+    return renderComposerAutocomplete([choose, ...tasks]);
   }
-  autocompleteState.items = [];
-  autocompleteState.message = '正在搜索文件…';
-  renderComposerAutocomplete();
+  renderComposerAutocomplete([], '正在搜索文件…');
   try {
     const response = await agentFetch(`/api/files/search?cwd=${encodeURIComponent(cwd)}&query=${encodeURIComponent(query)}`, {cache: 'no-store'}), data = await response.json();
     if (!response.ok) throw new Error(data.error || '文件搜索暂不可用');
@@ -159,31 +141,30 @@ async function searchMentionSuggestions(match) {
         icon: item.kind === 'folder' ? 'folderOpen' : 'file'
       }
     });
-    autocompleteState.items = [...files, ...tasks];
-    autocompleteState.selected = 0;
-    autocompleteState.message = autocompleteState.items.length ? '' : '未找到文件或任务';
-    renderComposerAutocomplete()
+    renderComposerAutocomplete([...files, ...tasks], '未找到文件或任务');
   } catch (error) {
-    if (requestId !== autocompleteState.requestId) return;
-    autocompleteState.items = tasks;
-    autocompleteState.message = tasks.length ? '' : error.message;
-    renderComposerAutocomplete()
+    if (requestId === autocompleteState.requestId) renderComposerAutocomplete(tasks, error.message);
   }
 }
 
 function slashSuggestions(query, skills = []) {
-  const items = [...slashCommandCatalog(), ...customCommands(), ...skills];
+  const items = [...slashCommands.filter(supported), ...customCommands(), ...skills];
   if (!query) return items;
-  const rank = item => {
+  const names = [], commands = [], prefixes = [], partial = [];
+  for (const item of items) {
     const command = (item.command || item.id).toLowerCase();
     const name = item.name?.toLowerCase() || command;
-    if (name === query) return -1;
-    if (command === query) return 0;
-    if (command.startsWith(query) || name.startsWith(query)) return 1;
-    if (name.includes(query) || item.title.toLowerCase().includes(query)) return 2;
-    return 3;
-  };
-  return items.filter(item => rank(item) < 3).sort((a, b) => rank(a) - rank(b));
+    if (name === query) names.push(item);
+    else if (command === query) commands.push(item);
+    else if (command.startsWith(query) || name.startsWith(query)) prefixes.push(item);
+    else if (name.includes(query) || item.title.toLowerCase().includes(query)) partial.push(item);
+  }
+  return names.concat(commands, prefixes, partial);
+}
+
+function refreshSlashItems(items, message, previous) {
+  const selected = previous ? items.findIndex(item => item.id === previous.id) : 0;
+  renderComposerAutocomplete(items, message, Math.max(0, selected));
 }
 
 // Keep an open slash menu in sync without reloading workspace skills.
@@ -191,10 +172,7 @@ document.addEventListener('librarychange', () => {
   const {match, items, selected} = autocompleteState;
   if (match?.type !== 'slash') return;
   const skills = items.filter(item => item.source === 'skill' || item.source === 'native');
-  const next = slashSuggestions(match.query.toLowerCase(), skills);
-  autocompleteState.selected = Math.max(0, next.findIndex(item => item.id === items[selected]?.id));
-  autocompleteState.items = next;
-  renderComposerAutocomplete();
+  refreshSlashItems(slashSuggestions(match.query.toLowerCase(), skills), autocompleteState.message, items[selected]);
 });
 
 async function searchSlashSuggestions(match) {
@@ -202,25 +180,18 @@ async function searchSlashSuggestions(match) {
   const requestId = ++autocompleteState.requestId;
   const isCurrent = () => requestId === autocompleteState.requestId && (currentComposerCwd() || state.config.home) === cwd;
   const query = match.query.toLowerCase();
-  autocompleteState.items = slashSuggestions(query);
-  autocompleteState.message = config.capabilities.skills ? '正在读取技能…' : '没有匹配的命令';
-  renderComposerAutocomplete();
+  renderComposerAutocomplete(slashSuggestions(query), config.capabilities.skills ? '正在读取技能…' : '没有匹配的命令');
   try {
     const skills = await workspaceSkills(cwd);
     if (!isCurrent()) return;
-    const items = slashSuggestions(query, skills);
-    if (autocompleteState.selected) {
-      const selected = autocompleteState.items[autocompleteState.selected];
-      autocompleteState.selected = Math.max(0, items.findIndex(item => item.id === selected.id));
-    }
-    autocompleteState.items = items;
-    autocompleteState.message = config.capabilities.skills ? '没有匹配的命令或技能' : '没有匹配的命令';
+    const {items, selected} = autocompleteState;
+    const empty = config.capabilities.skills ? '没有匹配的命令或技能' : '没有匹配的命令';
+    refreshSlashItems(slashSuggestions(query, skills), empty, selected ? items[selected] : null);
   } catch (error) {
     if (!isCurrent()) return;
-    autocompleteState.message = error.message;
+    renderComposerAutocomplete(autocompleteState.items, error.message, autocompleteState.selected);
   }
   autocompleteState.pending = null;
-  renderComposerAutocomplete();
 }
 
 function updateComposerAutocomplete() {
@@ -230,12 +201,11 @@ function updateComposerAutocomplete() {
     return
   }
   autocompleteState.match = match;
-  autocompleteState.selected = 0;
-  autocompleteState.pending = null;
   if (match.type === 'slash') {
     autocompleteState.pending = searchSlashSuggestions(match);
-    return
+    return;
   }
+  autocompleteState.pending = null;
   searchMentionSuggestions(match)
 }
 
@@ -281,6 +251,11 @@ export function selectSkill({id, name, path, source}, match) {
   input.focus();
 }
 
+export function refreshComposer() {
+  renderContextTray();
+  resizePrompt();
+}
+
 export function renderContextTray() {
   const tray = $('#composerContextTray');
   tray.innerHTML = '';
@@ -288,8 +263,7 @@ export function renderContextTray() {
     const remove = () => {
       if (mention.source === 'attachment') releaseUpload(mention);
       state.composerMentions = state.composerMentions.filter(item => item !== mention);
-      renderContextTray();
-      resizePrompt();
+      refreshComposer();
       $('#prompt').focus();
     };
     if (mention.source === 'attachment') {
@@ -325,7 +299,7 @@ function selectComposerAutocomplete(index = autocompleteState.selected) {
   } else {
     $('#prompt').value = item.template?.text || '';
     resizePrompt();
-    if (!item.template) runCommand(item.id);
+    item.run?.();
   }
 }
 
@@ -333,14 +307,6 @@ function runSideCommand(text = '') {
   if (!features.sideChat?.openSideChat(text)) return;
   $('#prompt').value = '';
   resizePrompt();
-}
-
-function runCommand(id) {
-  if (id === 'plan') features.plan?.setPlanMode(!state.planMode);
-  if (id === 'model' || id === 'reasoning') openModelMenu();
-  if (id === 'project') openFolderPicker();
-  if (id === 'compact') compactThread();
-  if (id === 'skills') openSkills();
 }
 
 export function handlePromptInput() {
@@ -425,8 +391,7 @@ export function beginComposerDraft() {
 export function restoreComposerDraft(threadId = state.active?.id) {
   restoreDraft(threadId, currentComposerCwd());
   if (state.models.length) renderModels();
-  renderContextTray();
-  resizePrompt();
+  refreshComposer();
 }
 
 function connectionBlockReason() {
@@ -489,8 +454,7 @@ export function queueAttachmentUploads(files) {
     uploadFiles.set(item, file);
     scheduleUpload(item);
   }
-  renderContextTray();
-  resizePrompt();
+  refreshComposer();
 }
 
 function retryAttachment(item) {
@@ -499,8 +463,7 @@ function retryAttachment(item) {
   if (reason) return toast(reason);
   delete item.error;
   scheduleUpload(item);
-  renderContextTray();
-  resizePrompt();
+  refreshComposer();
 }
 
 function scheduleUpload(item) {
@@ -541,15 +504,14 @@ async function uploadAttachment(item, draftId) {
     releaseUpload(item);
     if (current()) {
       if (item.error) uploadFiles.set(item, file);
-      renderContextTray();
-      resizePrompt();
+      refreshComposer();
     }
   }
 }
 
 function turnOptions(cwd) {
   const policy = config.capabilities.permissions ? permissionTurnPolicy(cwd) : {};
-  return {...policy, ...features.plan?.turnOptions()};
+  return {cwd, model:state.selectedModel, effort:$('#effortSelect').value || null, ...policy, ...features.plan?.turnOptions()};
 }
 
 export async function compactThread() {
@@ -633,7 +595,7 @@ export async function sendQuestionAnswer(threadId, sourceTurnId, text) {
       if (running !== sourceTurnId) throw new Error('当前任务已切换，回答未发送');
       await rpc('turn/steer', {threadId, expectedTurnId: running, input, cwd});
     } else {
-      await startTurn({threadId, input, cwd, model:state.selectedModel, effort:$('#effortSelect').value || null, ...turnOptions(cwd)});
+      await startTurn({threadId, input, ...turnOptions(cwd)});
     }
   } catch (error) {
     throw new Error(threadInputErrorMessage(error));
@@ -674,8 +636,7 @@ export async function sendVersion(input, options) {
   }
   submitting = true;
   try {
-    await rpc('turn/start', {threadId:state.active.id, input, ...options, cwd:state.active.cwd,
-      model:state.selectedModel, effort:$('#effortSelect').value || null, ...turnOptions(state.active.cwd)});
+    await rpc('turn/start', {threadId:state.active.id, input, ...options, ...turnOptions(state.active.cwd)});
   } finally { submitting = false }
 }
 
@@ -707,18 +668,16 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
   }
   if (command) {
     const id = command[1].toLowerCase();
-    if (id === 'side' && config.capabilities.sideChat) return runSideCommand(command[2]);
-    if (id === 'plan' && !config.capabilities.plan) return toast('当前 Agent 不支持只读计划模式');
-    if (id === 'side' && !config.capabilities.sideChat) return toast('当前 Agent 不支持旁聊');
-    if (id === 'compact' && !config.capabilities.compact) return toast('当前 Agent 不支持压缩上下文');
-    if (id === 'skills' && !config.capabilities.skills) return toast('当前 Agent 不支持技能列表');
+    const builtin = slashCommands.find(item => item.id === id);
+    if (builtin && !supported(builtin)) return toast('当前 Agent 不支持' + builtin.requires);
+    if (id === 'side') return runSideCommand(command[2]);
     const shortcut = customCommands().find(item => item.id === id);
     if (shortcut) {
       text = [shortcut.template.text, command[2]].filter(Boolean).join('\n');
     } else if (id === 'plan' && command[2]) {
       features.plan?.setPlanMode(true);
       text = command[2];
-    } else if (directCommands.has(id) || slashCommandCatalog().some(item => item.id === id)) {
+    } else if (builtin || directCommands.has(id)) {
       if (command[2]) return toast('该命令不接受额外内容');
       if (id === 'compact') {
         const reason = compactBlockReason();
@@ -726,7 +685,8 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
       }
       field.value = '';
       resizePrompt();
-      runCommand(id);
+      const run = builtin?.run || directCommands.get(id);
+      run();
       return;
     } else if (config.capabilities.skills && !config.capabilities.nativeCommands) {
       // 直接粘贴「/技能名 任务」或点发送时也要附上技能路径。
@@ -779,7 +739,7 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
     text = [...markers, text].join(' ').trim();
   }
   const input = [...buildUserInput(text, files), ...skills, ...attachments];
-  const settings = {model: state.selectedModel, effort: $('#effortSelect').value || null, cwd, ...turnOptions(cwd)};
+  const settings = turnOptions(cwd);
   const queue = Boolean(turnId || currentQueue()?.items.length);
   submitting = true;
   try {
@@ -804,8 +764,7 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
     if (clearSentDraft(threadId, submitted)) {
       field.value = '';
       state.composerMentions = [];
-      renderContextTray();
-      resizePrompt();
+      refreshComposer();
     }
   } catch (error) {
     toast(threadInputErrorMessage(error), 5200);

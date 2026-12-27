@@ -4,6 +4,13 @@ import { escapeHtml as html } from "../messages/markdown.js";
 import { formatAge, uiError } from "./i18n.js";
 
 export const $ = (s) => document.querySelector(s);
+// 只清当前对话的显示记录。跨对话的队列、未读状态和用量单独保留。
+const conversationMaps = ['items', 'turns', 'activities', 'activityItems', 'sideTasks', 'dividers', 'requestCards', 'liveQuestions'];
+
+export function clearConversationMaps() {
+  for (const key of conversationMaps) state[key].clear();
+}
+
 const initialState = () => ({
   library: {pins: [], branches: [], templates: []},
   queues: new Map(),
@@ -30,15 +37,8 @@ const initialState = () => ({
   composerMentions: [],
   turnWindow: null,
   tokenUsage: new Map(),
-  items: new Map(),
-  turns: new Map(),
-  activities: new Map(),
-  activityItems: new Map(),
-  sideTasks: new Map(),
-  dividers: new Map(),
+  ...Object.fromEntries(conversationMaps.map(key => [key, new Map()])),
   changes: new Map(),
-  requestCards: new Map(),
-  liveQuestions: new Map(),
   turnDiffs: new Map(),
   activeReview: null,
   account: null,
@@ -78,6 +78,11 @@ export function scrollBottom() {
 }
 
 export const escapeHtml = (value = '') => html(value);
+
+export function setExpanded(button, panel, open) {
+  panel.hidden = !open;
+  button.setAttribute('aria-expanded', String(open));
+}
 
 export function element(tag, className, text) {
   const node = document.createElement(tag);

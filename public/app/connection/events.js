@@ -4,7 +4,7 @@ import { requestKey, requestWaitingState } from "../../shared/agent-messages.js"
 import { buildApprovalModel, permissionRows } from "../messages/surfaces.js";
 import { patchAssistantMarkdown } from "../messages/rendering.js";
 import { activityRow, applyTerminalInteraction, ensureActivity, updateActivitySummary } from "../messages/activity.js";
-import { $, createButton, element, escapeHtml, hasComposerInput, scrollBottom, state, toast } from "../ui/context.js";
+import { $, createButton, element, escapeHtml, hasComposerInput, scrollBottom, setExpanded, state, toast } from "../ui/context.js";
 import { pendingApprovals, respondToAgent } from "./bridge.js";
 import { resumeFollowingBeforeUpdate, subscribeToLoadedThread } from "../threads/history.js";
 import { updateContextUsage } from "../composer/models.js";
@@ -244,8 +244,7 @@ function renderApprovalActions(card, model, answer) {
   split.append(toggle, menu);
   main.append(split);
   function setOpen(open) {
-    menu.hidden = !open;
-    toggle.setAttribute('aria-expanded', String(open));
+    setExpanded(toggle, menu, open);
     if (open) menu.scrollIntoView({block: 'nearest'});
   }
   toggle.onclick = () => setOpen(menu.hidden);

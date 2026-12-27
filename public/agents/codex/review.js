@@ -143,9 +143,7 @@ export async function applyActiveReviewPatch() {
   button.innerHTML = icon('loaderCircle', 'review-loading');
   try {
     const response = await agentFetch('/api/review/patch', {
-      method: 'POST',
-      headers: {'content-type': 'application/json'},
-      body: JSON.stringify({threadId, turnId:review.turnId, action, revision:review.revision})
+      json:{threadId, turnId:review.turnId, action, revision:review.revision}
     }), result = await response.json();
     if (!response.ok) throw new Error(result.error || '无法应用更改');
     review.action = action === 'undo' ? 'reapply' : 'undo';

@@ -1,4 +1,4 @@
-import { $, createButton, state } from "../../app/ui/context.js";
+import { $, createButton, element, state } from "../../app/ui/context.js";
 import { rpc } from "../../app/connection/bridge.js";
 import { openThread } from "../../app/threads/history.js";
 import { resizePrompt } from "../../app/connection/sync.js";
@@ -17,8 +17,7 @@ export function deletionWarning() {
 
 export async function showBranches(dialog, tree, threadId, hasForks) {
   const origin = state;
-  const note = document.createElement('p');
-  note.textContent = '正在读取会话树…';
+  const note = element('p', undefined, '正在读取会话树…');
   tree.append(note);
   const current = () => state === origin && dialog.open && note.parentElement === tree;
   try {
@@ -48,9 +47,7 @@ export async function showBranches(dialog, tree, threadId, hasForks) {
       tree.append(button);
     }
     if (hasForks) {
-      const title = document.createElement('h3');
-      title.textContent = '另开的会话';
-      tree.append(title);
+      tree.append(element('h3', undefined, '另开的会话'));
     }
   } catch (error) { if (current()) note.textContent = error.message }
 }

@@ -1,4 +1,4 @@
-import { state } from "../../app/ui/context.js";
+import { element, state } from "../../app/ui/context.js";
 import { usageSlot } from "../../app/connection/agent.js";
 
 export function renderAgentUsage(root) {
@@ -21,10 +21,8 @@ export function renderAgentUsage(root) {
     ["输出", number(output)], ["缓存读取", number(cacheRead)],
     ["缓存写入", number(cacheWrite)], ["缓存命中率", hit],
   ]) {
-    const line = document.createElement("div");
-    line.className = "usage-detail";
-    const count = document.createElement("strong");
-    count.textContent = value;
+    const line = element("div", "usage-detail");
+    const count = element("strong", undefined, value);
     line.append(label, count);
     detail.append(line);
   }

@@ -10,9 +10,9 @@ import { requestWaitingState } from "../../shared/agent-messages.js";
 import { waitingStates } from "../messages/surfaces.js";
 import { sidebarThreadView } from "../ui/core.js";
 import { revealScene } from "../ui/motion.js";
-import { $, createButton, element, escapeHtml, formatAge, hasComposerInput, state, toast } from "../ui/context.js";
+import { $, clearConversationMaps, createButton, element, escapeHtml, formatAge, hasComposerInput, state, toast } from "../ui/context.js";
 import { pendingApprovals, rpc } from "../connection/bridge.js";
-import { beginComposerDraft, canSwitchWithAttachments, closeComposerAutocomplete } from "../composer/input.js";
+import { beginComposerDraft, canSwitchWithAttachments, closeComposerAutocomplete, restoreComposerDraft } from "../composer/input.js";
 import { deleteThreadDraft, hasThreadDraft } from "../composer/drafts.js";
 import { hasPendingQuestions } from "../messages/questions.js";
 import { captureReadingPosition, clearHistoryControls, openThread, stopHistoryAnchor } from "./history.js";
@@ -146,14 +146,7 @@ export function clearConversationRuntime({keepPanel = false} = {}) {
   state.historyScrollTop = 0;
   state.readingHistory = false;
   state.shownCompletion = null;
-  state.items.clear();
-  state.turns.clear();
-  state.activities.clear();
-  state.activityItems.clear();
-  state.sideTasks.clear();
-  state.dividers.clear();
-  state.requestCards.clear();
-  state.liveQuestions.clear();
+  clearConversationMaps();
   $('#questionDeck').replaceChildren();
   renderSideTasks()
 }
@@ -195,24 +188,34 @@ export async function restoreLastThread() {
   }
 }
 
-export function startNewTask({cwd, groupId} = {}) {
-  if (!canSwitchWithAttachments()) return;
-  const wasReading = Boolean(state.active || $('#conversation').getAttribute('aria-busy') === 'true');
-  setMobileSidebarOpen(false);
-  resetActiveThreadSync();
+export function switchConversation(thread, groupId) {
   beginComposerDraft();
   setActiveTurnId('');
-  rememberActiveThread(null);
-  state.active = null;
-  state.newGroupId = groupId;
+  if (!thread) {
+    rememberActiveThread(null);
+    state.newGroupId = groupId;
+  }
+  state.active = thread;
   state.turnWindow = null;
   clearConversationRuntime();
   state.changes.clear();
   features.review?.resetReviewState();
   closeComposerAutocomplete();
-  renderThreadTitle();
-  refreshComposerPlaceholder();
+  if (thread) restoreComposerDraft();
+  else {
+    renderThreadTitle();
+    refreshComposerPlaceholder();
+  }
   renderContextUsage();
+  if (thread) $('#conversation').replaceChildren();
+}
+
+export function startNewTask({cwd, groupId} = {}) {
+  if (!canSwitchWithAttachments()) return;
+  const wasReading = Boolean(state.active || $('#conversation').getAttribute('aria-busy') === 'true');
+  setMobileSidebarOpen(false);
+  resetActiveThreadSync();
+  switchConversation(null, groupId);
   if (cwd !== undefined) {
     setWorkspace(cwd);
   } else {
@@ -710,9 +713,7 @@ function sidebarThreadRow(thread, pinned, kind) {
   row.setAttribute('role', 'button');
   row.tabIndex = 0;
   const meta = element('span', 'thread-meta');
-  const time = document.createElement('time');
-  time.textContent = formatAge(modifiedAt(thread));
-  meta.append(time);
+  meta.append(element('time', undefined, formatAge(modifiedAt(thread))));
   const options = sessionOptionsButton(thread);
   const status = element('span', 'thread-status');
   status.setAttribute('aria-hidden', 'true');
@@ -797,8 +798,7 @@ export function renderThreads() {
     const heading = createButton('sidebar-project-row');
     heading.title = group.name || (group.key === '__tasks__' ? '任务' : shortPath(group.key));
     const icon = element('span', 'icon-slot');
-    const label = document.createElement('span');
-    label.textContent = group.name || sidebarProjectName(group.key);
+    const label = element('span', undefined, group.name || sidebarProjectName(group.key));
     heading.append(icon, label);
     if (state.config.team && group.id) {
       if (group.canReorder) heading.classList.add('team-draggable');

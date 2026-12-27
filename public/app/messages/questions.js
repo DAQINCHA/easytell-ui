@@ -19,9 +19,7 @@ export function questionForm(questions, submit) {
   let sending = false;
   const fields = questions.map((question, index) => {
     const field = document.createElement('fieldset');
-    const title = document.createElement('legend');
-    title.textContent = (single ? '' : (index + 1) + '. ') + (question.title || question.question);
-    field.append(title);
+    field.append(element('legend', undefined, (single ? '' : (index + 1) + '. ') + (question.title || question.question)));
     const custom = element('div', 'question-custom');
     const input = document.createElement(question.multiline ? 'textarea' : 'input');
     if (!question.multiline) input.type = question.isSecret ? 'password' : 'text';
@@ -42,9 +40,7 @@ export function questionForm(questions, submit) {
       button.setAttribute('aria-pressed', 'false');
       button.textContent = label;
       if (option.description) {
-        const detail = document.createElement('small');
-        detail.textContent = option.description;
-        button.append(detail);
+        button.append(element('small', undefined, option.description));
       }
       button.onclick = () => {
         input.value = '';

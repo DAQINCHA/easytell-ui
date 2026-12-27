@@ -5,8 +5,8 @@ import { features } from "../connection/features.js";
 import { rpc } from "../connection/bridge.js";
 import { openThread, openBranch } from "./history.js";
 import { archiveThread, deleteThread, titleOf, updateThreadName } from "./list.js";
-import { activeTurnId, resizePrompt } from "../connection/sync.js";
-import { canSwitchWithAttachments, renderContextTray, sendDraft } from "../composer/input.js";
+import { activeTurnId } from "../connection/sync.js";
+import { canSwitchWithAttachments, refreshComposer, sendDraft } from "../composer/input.js";
 import { buildUserInput, showMessageAttachments } from "../media/attachments.js";
 import { moveToFolder } from "../workspace/team-groups.js";
 
@@ -172,8 +172,7 @@ export function historyActions(el, turnId, user, itemId) {
           } else if (kind !== 'branch') {
             $('#prompt').value = prompt;
             state.composerMentions.push(...files);
-            renderContextTray();
-            resizePrompt();
+            refreshComposer();
             await sendDraft({attachments, replay:true});
           } else {
             $('#prompt').focus();

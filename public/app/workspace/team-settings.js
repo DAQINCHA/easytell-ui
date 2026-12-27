@@ -1,5 +1,5 @@
 import { agentFetch } from "../connection/access.js";
-import { $, createButton, editLabel, toast } from '../ui/context.js';
+import { $, createButton, editLabel, element, setExpanded, toast } from '../ui/context.js';
 import { openFolderPicker } from './picker.js';
 import { setMobileSidebarOpen } from '../ui/panels.js';
 
@@ -41,8 +41,7 @@ export function initTeamSettings() {
 
   function showPassword(show) {
     form.reset();
-    form.hidden = !show;
-    edit.setAttribute('aria-expanded', String(show));
+    setExpanded(edit, form, show);
     if (show) password.focus();
   }
 
@@ -90,9 +89,7 @@ export function initTeamSettings() {
       row.className = 'team-root';
       title.textContent = name;
       if (id === defaultId || !available) {
-        const badge = document.createElement('span');
-        badge.textContent = available ? '默认' : '目录不可用';
-        title.append(badge);
+        title.append(element('span', undefined, available ? '默认' : '目录不可用'));
       }
       detail.textContent = path;
       if (id !== defaultId && available) buttons.append(action('设为默认', () => change({action:'default', id})));
@@ -128,12 +125,8 @@ export function initTeamSettings() {
     error.textContent = change ? '' : '正在读取设置…';
     const request = loading = new AbortController();
     try {
-      const response = await agentFetch('/api/team-settings', {
-        signal:request.signal, cache:'no-store', ...(change && {
-          method:'POST', headers:{'content-type':'application/json'},
-          body:JSON.stringify({...change, revision:current.revision})
-        })
-      });
+      const json = change ? {...change, revision:current.revision} : undefined;
+      const response = await agentFetch('/api/team-settings', {signal:request.signal, cache:'no-store', json});
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || '无法更新团队设置');
       if (loading === request) render(data);

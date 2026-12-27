@@ -104,13 +104,7 @@ async function postBridge(path, payload, signal) {
   const editing = !rpcRequest || edits.has(payload.method);
   if (editing) pendingEdits++;
   try {
-    const response = await agentFetch(path, {
-      method: 'POST',
-      headers: {'content-type': 'application/json'},
-      body: JSON.stringify(payload),
-      cache: 'no-store',
-      signal,
-    });
+    const response = await agentFetch(path, {json:payload, cache:'no-store', signal});
     const data = await response.json();
     if (origin !== config) throw new DOMException('已切换 Agent', 'AbortError');
     if (!response.ok || data.type === 'rpc/error') throw createBridgeError(data.error, data.code);

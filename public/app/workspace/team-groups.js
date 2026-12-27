@@ -3,7 +3,7 @@ import { teamGroupReorder } from '../ui/core.js';
 import { agentKey, config, workspaceKey } from '../connection/access.js';
 import { refreshAgentActivity } from '../connection/agent-activity.js';
 import { captureDraft } from '../composer/drafts.js';
-import { $, createButton, element, editLabel, state, toast } from '../ui/context.js';
+import { $, createButton, editLabel, element, setExpanded, state, toast } from '../ui/context.js';
 import { rpc } from '../connection/bridge.js';
 import { renderThreads, showEmpty } from '../threads/list.js';
 import { showSidebarMenu } from '../threads/versions.js';
@@ -149,8 +149,7 @@ export function setTeamWorkspaceMenuOpen(open) {
   const button = $('#teamWorkspace'), menu = $('#teamWorkspaceMenu');
   if (!open && menu.hidden) return;
   const restoreFocus = menu.contains(document.activeElement);
-  menu.hidden = !open;
-  button.setAttribute('aria-expanded', String(open));
+  setExpanded(button, menu, open);
   if (open) menu.querySelector('[aria-checked=true]')?.focus();
   else if (restoreFocus) button.focus({preventScroll:true});
 }

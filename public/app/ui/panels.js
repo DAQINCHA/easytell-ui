@@ -5,7 +5,7 @@ import { browserSandboxFor, normalizeBrowserUrl } from "./browser-panel.js";
 import { icon as uiIcon } from "./icons.js";
 import { localDownloadUrl, renderFileMarkdown } from "../messages/rendering.js";
 import { beginPending, endPending } from "./motion.js";
-import { $, element, escapeHtml, state, toast } from "./context.js";
+import { $, element, escapeHtml, setExpanded, state, toast } from "./context.js";
 import { closeToolsMenu, toggleAccountMenu } from "./settings.js";
 import { setTeamWorkspaceMenuOpen } from "../workspace/team-groups.js";
 import { markThreadSeen, shortPath } from "../threads/list.js";
@@ -728,8 +728,7 @@ syncSidebar();
 
 export function setSidebarSearchOpen(open) {
   const panel = $('#sidebarSearchPanel'), input = $('#threadSearch');
-  panel.hidden = !open;
-  $('#sidebarSearchButton').setAttribute('aria-expanded', String(open));
+  setExpanded($('#sidebarSearchButton'), panel, open);
   if (open) {
     if ($('#toggleSidebar').getAttribute('aria-expanded') !== 'true') setSidebarOpen(true);
     requestAnimationFrame(() => { if (!panel.hidden) input.focus() });

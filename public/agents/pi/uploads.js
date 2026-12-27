@@ -1,5 +1,5 @@
 import {agentFetch, agentKey, config} from '../../app/connection/access.js';
-import {$, state} from '../../app/ui/context.js';
+import { $, element, state } from '../../app/ui/context.js';
 import {localDownloadUrl} from '../../app/messages/rendering.js';
 import {setMobileSidebarOpen} from '../../app/ui/panels.js';
 
@@ -45,10 +45,7 @@ function showUploads() {
     list.replaceChildren();
     status.textContent = '正在检查会话和草稿中的附件…';
     try {
-      const response = await agentFetch('/api/uploads/cleanup', {
-        method:'POST', headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({keep:protectedIds(), remove}), signal:controller.signal
-      });
+      const response = await agentFetch('/api/uploads/cleanup', {json:{keep:protectedIds(), remove}, signal:controller.signal});
       const data = await response.json();
       if (!current()) return;
       if (!response.ok) throw new Error(data.error);
@@ -67,9 +64,7 @@ function showUploads() {
         link.append(note);
         row.append(link);
         if (file.unused && !aborted) {
-          const button = document.createElement('button');
-          button.className = 'destructive';
-          button.textContent = '删除';
+          const button = element('button', 'destructive', '删除');
           button.onclick = () => {
             if (current() && confirm('确定删除「' + file.name + '」？其他设备的未发草稿可能仍在用它，删除后无法恢复。')) {
               void load([file.path]);

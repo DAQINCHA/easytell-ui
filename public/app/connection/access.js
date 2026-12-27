@@ -23,9 +23,15 @@ export function apiPath(path) {
   return path + (path.includes('?') ? '&' : '?') + scope;
 }
 
-export function agentFetch(path, options = {}) {
+export function agentFetch(path, {json, ...options} = {}) {
   const {signal} = controller;
-  return fetch(apiPath(path), {...options, signal:options.signal ? AbortSignal.any([signal, options.signal]) : signal});
+  options.signal = options.signal ? AbortSignal.any([signal, options.signal]) : signal;
+  if (json !== undefined) {
+    options.method = 'POST';
+    options.headers = {'content-type':'application/json'};
+    options.body = JSON.stringify(json);
+  }
+  return fetch(apiPath(path), options);
 }
 
 // Preserve the old primary origin's keys. Theme and skin use localStorage

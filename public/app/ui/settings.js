@@ -4,7 +4,7 @@ import { icon, iconSvg } from "./icons.js";
 import { themeButtonState, themes } from "./i18n.js";
 import { createLatestRequestGate } from "./core.js";
 import { rpc } from "../connection/bridge.js";
-import { $, createButton, state } from "./context.js";
+import { $, createButton, setExpanded, state } from "./context.js";
 
 export let accountUsageRefreshTimer;
 
@@ -86,8 +86,7 @@ function setOpenPicker(next) {
   for (const picker of [previous, next]) {
     if (!picker) continue;
     const options = picker.querySelector('.tool-options');
-    options.hidden = picker !== next;
-    picker.querySelector('button').setAttribute('aria-expanded', String(!options.hidden));
+    setExpanded(picker.querySelector('button'), options, picker === next);
     options.dispatchEvent(new Event('toggle'));
   }
 }
@@ -124,8 +123,7 @@ function initToolPicker(picker) {
 export function closeToolsMenu() {
   if ($('#toolsMenu').hidden) return;
   setOpenPicker(null);
-  $('#toolsMenu').hidden = true;
-  $('#toolsButton').setAttribute('aria-expanded', 'false');
+  setExpanded($('#toolsButton'), $('#toolsMenu'), false);
 }
 
 export function dismissMenuOutside(button, menu, close) {
@@ -142,9 +140,8 @@ export function initToolsMenu() {
   button.onclick = () => {
     if (!menu.hidden) return closeToolsMenu();
     toggleAccountMenu(false);
-    menu.hidden = false;
+    setExpanded(button, menu, true);
     menu.scrollTop = 0;
-    button.setAttribute('aria-expanded', 'true');
     $('#sidebarUsageDetails').replaceChildren();
     void checkCliUpdate();
     // 模型额度只由手动打开菜单触发，不接入账号通知和页面恢复时的刷新。

@@ -2,7 +2,7 @@ import { agentFetch, agentKey, agentStorage, tabSelection } from "../connection/
 import { resolveComposerPlaceholder } from "../ui/core.js";
 import { icon as uiIcon } from "../ui/icons.js";
 import { beginPending } from "../ui/motion.js";
-import { $, createButton, escapeHtml, state } from "../ui/context.js";
+import { $, createButton, escapeHtml, setExpanded, state } from "../ui/context.js";
 import { loadPermissionProfiles } from "../composer/models.js";
 import { renderSideFiles, setSidebarOpen } from "../ui/panels.js";
 import { folderOptions, setTeamWorkspaceMenuOpen, syncGroupControl } from "./team-groups.js";
@@ -164,8 +164,7 @@ export function closeWorkspaceMenu() {
   const menu = $('#workspaceMenu');
   if (menu.hidden) return;
   const restoreFocus = menu.contains(document.activeElement);
-  menu.hidden = true;
-  $('#composerProjectButton').setAttribute('aria-expanded', 'false');
+  setExpanded($('#composerProjectButton'), menu, false);
   if (restoreFocus) $('#composerProjectButton').focus({preventScroll: true});
 }
 
@@ -191,8 +190,7 @@ export function toggleWorkspaceMenu() {
     };
     list.append(button);
   }
-  menu.hidden = false;
-  $('#composerProjectButton').setAttribute('aria-expanded', 'true');
+  setExpanded($('#composerProjectButton'), menu, true);
   list.scrollTop = 0;
   menu.querySelector('button').focus({preventScroll: true});
 }

@@ -36,14 +36,11 @@ function renderTemplates() {
   const list = $('#templateList');
   list.replaceChildren();
   if (config.team && !state.library.templates.length) {
-    const empty = document.createElement('p');
-    empty.textContent = '暂无模板，管理员添加后会显示在这里。';
-    list.append(empty);
+    list.append(element('p', undefined, '暂无模板，管理员添加后会显示在这里。'));
   }
   for (const item of state.library.templates) {
     const row = element('div', 'tool-row');
-    const use = document.createElement('button');
-    use.textContent = item.title + (item.command ? '  /' + item.command : '');
+    const use = element('button', undefined, item.title + (item.command ? '  /' + item.command : ''));
     use.title = item.text;
     use.onclick = () => {
       $('#taskDialog').close();
@@ -51,8 +48,7 @@ function renderTemplates() {
     };
     row.append(use);
     if (!config.team) {
-      const edit = document.createElement('button');
-      edit.textContent = '编辑';
+      const edit = element('button', undefined, '编辑');
       edit.onclick = () => editTemplate(item);
       row.append(edit);
     }
@@ -117,11 +113,8 @@ export async function openSkills() {
     if (!isCurrent()) return;
     list.textContent = skills.length ? '' : '当前工作区未找到可用技能';
     for (const skill of skills) {
-      const button = document.createElement('button');
-      button.textContent = (skill.source === 'native' ? '/' : '$') + skill.name;
-      const detail = document.createElement('small');
-      detail.textContent = skill.description;
-      button.append(detail);
+      const button = element('button', undefined, (skill.source === 'native' ? '/' : '$') + skill.name);
+      button.append(element('small', undefined, skill.description));
       button.onclick = () => {
         dialog.close();
         selectSkill(skill);
