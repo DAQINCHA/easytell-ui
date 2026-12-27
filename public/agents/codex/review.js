@@ -3,6 +3,7 @@ import { icon } from "../../app/ui/icons.js";
 import {
   createReviewPreferences,
   parseUnifiedDiff,
+  reviewVersion,
   splitDiffHunk,
   unifiedDiffFromFileChanges
 } from "./diff.js";
@@ -13,14 +14,12 @@ import { shortPath } from "../../app/threads/list.js";
 export const stylesheet = new URL("./review.css", import.meta.url).href;
 
 const reviewPreferences = createReviewPreferences();
-let reviewPatchState = 'undo';
 let reviewFrame = null;
 export let applyingPatch = false;
 
 function resetReviewState() {
   state.turnDiffs.clear();
   state.activeReview = null;
-  reviewPatchState = 'undo';
   $('#reviewTab').hidden = true;
   $('#changeList').replaceChildren();
   if (!$('#reviewPanelContent').hidden) setSidePanelView('launcher', '新标签页');
@@ -32,11 +31,18 @@ function diffForTurn(turnId) {
 }
 
 function recordTurnReview(turnId, raw, source = 'fileChange') {
-  if (!state.config.capabilities.review || !turnId || !raw) return null;
-  const review = parseUnifiedDiff(raw);
-  if (!review.hasChanges) return null;
-  review.turnId = turnId;
-  review.source = source;
+  if (!state.config.capabilities.review || !turnId || (!raw && source !== 'native')) return null;
+  const previous = diffForTurn(turnId);
+  const review = reviewVersion(previous, raw, source);
+  if (review === previous) return previous;
+  if (review) Object.assign(review, parseUnifiedDiff(raw), {turnId});
+  if (!review?.hasChanges) {
+    state.turnDiffs.delete(turnId);
+    if (state.activeReview === previous) state.activeReview = [...state.turnDiffs.values()].at(-1) || null;
+    $('#reviewTab').hidden = !state.turnDiffs.size;
+    scheduleReviewRender();
+    return null;
+  }
   state.turnDiffs.set(turnId, review);
   state.activeReview = review;
   $('#reviewTab').hidden = false;
@@ -84,8 +90,9 @@ function syncReviewControls(review) {
   $('#reviewMode').title = reviewPreferences.mode === 'unified' ? '切换到并排差异' : '切换到统一差异';
   $('#reviewWrap').title = reviewPreferences.wrap ? '关闭自动换行' : '启用自动换行';
   $('#reviewExpand').title = reviewPreferences.expanded ? '折叠所有差异' : '展开所有差异';
-  $('#reviewPatch').title = reviewPatchState === 'undo' ? '撤销更改' : '重新应用更改';
-  $('#reviewPatch').innerHTML = icon(reviewPatchState === 'undo' ? 'undo' : 'redo')
+  const redo = review?.action === 'reapply';
+  $('#reviewPatch').title = redo ? '重新应用更改' : '撤销更改';
+  $('#reviewPatch').innerHTML = icon(redo ? 'redo' : 'undo')
 }
 
 function renderChanges() {
@@ -132,7 +139,7 @@ async function applyActiveReviewPatch() {
   if (!state.config.capabilities.review || applyingPatch || !review?.turnId || !threadId) return;
   const current = () => state === origin && state.active?.id === threadId && state.activeReview === review;
   applyingPatch = true;
-  const action = reviewPatchState, button = $('#reviewPatch');
+  const {action} = review, button = $('#reviewPatch');
   button.disabled = true;
   button.innerHTML = icon('loaderCircle', 'review-loading');
   try {
@@ -141,16 +148,15 @@ async function applyActiveReviewPatch() {
       headers: {'content-type': 'application/json'},
       body: JSON.stringify({threadId, turnId: review.turnId, action})
     }), result = await response.json();
-    if (!current()) return;
     if (!response.ok) throw new Error(result.error || '无法应用更改');
-    reviewPatchState = action === 'undo' ? 'reapply' : 'undo';
-    toast(action === 'undo' ? '更改已撤销' : '更改已重新应用')
+    review.action = action === 'undo' ? 'reapply' : 'undo';
+    if (current()) toast(action === 'undo' ? '更改已撤销' : '更改已重新应用')
   } catch (error) {
     if (current()) toast(error.message);
   } finally {
     if (state === origin) {
       applyingPatch = false;
-      syncReviewControls(state.activeReview);
+      if (reviewFrame === null) syncReviewControls(state.activeReview);
     }
   }
 }

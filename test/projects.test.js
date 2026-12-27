@@ -1,9 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createSidebarProjects } from "../lib/agents/codex/sidebar-projects.js";
+import { createReview } from "../lib/agents/codex/review.js";
+import { ReviewDiffStore, parseReviewPatchRequest } from "../lib/agents/codex/review-state.js";
+import { parseUnifiedDiff, reviewVersion, splitDiffHunk, unifiedDiffFromFileChanges } from "../public/agents/codex/diff.js";
 import { listFolders } from "../lib/workspace/folder-service.js";
 import { searchWorkspaceFiles } from "../lib/workspace/file-search.js";
 
@@ -64,6 +68,101 @@ test("搜索依次匹配全名、前缀、文件名、父目录，保持数量�
     assert.ok(result.slice(1).every(row => row.kind==="file"));
   }
   await assert.rejects(searchWorkspaceFiles(root,"film",{allowedRoots:[join(root,"film")]}),/outside/);
+});
+
+test("同一改动的重复通知保持方向，换轮、换版本和清空后不沿用旧的撤销状态", async () => {
+  const key = {threadId:"t",turnId:"v"};
+  const request = {...key,action:"undo"};
+  for (const field of ["diff","cwd"]) assert.throws(() => parseReviewPatchRequest({...request,[field]:"client"}),/not allowed/);
+  for (const mode of ["replace","clear","empty","evict","return"]) {
+    const store = new ReviewDiffStore(1);
+    const record = diff => store.record({...key,diff},"native");
+    const gate = Promise.withResolvers(), current = Promise.withResolvers(), applied = [];
+    const run = (wait,action = "undo") => store.apply({...key,action},() => wait, change => applied.push(change));
+    record("v1");
+    const old = run(gate.promise);
+    record("v1");
+    await assert.rejects(run({}),/in progress/);
+    if (mode==="clear") store.clear();
+    if (mode==="empty") record("");
+    if (mode==="evict") store.record({...key,turnId:"other",diff:"v2"});
+    if (mode==="return") record("v2");
+    const latest = mode==="replace" ? "v3" : "v1";
+    record(latest);
+    const active = run(current.promise);
+    gate.resolve({});
+    await assert.rejects(old,/重新审阅/);
+    assert.equal(applied.length,0);
+    await assert.rejects(run({}),/in progress/);
+    current.resolve({});
+    await active;
+    record(latest);
+    store.record({...key,diff:"partial"});
+    await assert.rejects(run({}),/不可用/);
+    await run({},"reapply");
+    assert.deepEqual(applied.map(p=>[p.diff,p.action]),[[latest,"undo"],[latest,"reapply"]]);
+  }
+  const first = reviewVersion(null,"v1","fileChange");
+  first.action = "reapply";
+  assert.equal(reviewVersion(first,"v1","native"),first);
+  assert.equal(reviewVersion(first,"partial","fileChange"),first);
+  assert.equal(first.action,"reapply");
+  assert.equal(reviewVersion(first,"v2","native").action,"undo");
+  assert.equal(reviewVersion(first,"","native"),null);
+});
+
+test("审阅操作只有成功才换方向，不同会话和轮次互不干扰", async () => {
+  const keys = [{threadId:"a",turnId:"b\0c"},{threadId:"a\0b",turnId:"c"}];
+  for (let word=0; word<4**4; word++) {
+    const store = new ReviewDiffStore(), next = ["undo","undo"];
+    keys.forEach((key,i) => store.record({...key,diff:String(i)}));
+    for (let n=word, i=0; i<4; i++, n=Math.floor(n/4)) {
+      const index = n%2, success = (n%4)<2;
+      const key = keys[index], action = next[index];
+      const opposite = action==="undo" ? "reapply" : "undo";
+      const run = action => store.apply({...key,action},async () => ({}),({diff}) => {
+        assert.equal(diff,String(index));
+        if (!success) throw new Error("conflict");
+      });
+      await assert.rejects(run(opposite),/不可用/);
+      if (success) {
+        await run(action);
+        next[index] = opposite;
+      } else await assert.rejects(run(action),/conflict/);
+    }
+  }
+});
+
+test("真实 Git 撤销再重做逐字恢复，像文件头的正文、空格和末尾换行均保留", async t => {
+  const cwd = workspace(t), env = process.env;
+  process.env = {HOME:cwd,PATH:env.PATH,GIT_CONFIG_NOSYSTEM:"1"};
+  t.after(() => { process.env = env; });
+  execFileSync("git",["init","--quiet"],{cwd});
+  const authorize = async () => ({cwd,roots:[cwd]});
+  const review = createReview();
+  for (const suffix of ["","   ","\t"]) for (const lf of ["","\n"]) {
+    const changes = ["a.txt","b.txt"].map(path => ({path,diff:"@@ -1 +1 @@\n--- old\n+++ new"+suffix+lf}));
+    const original = "++ new"+suffix+"\n";
+    const raw = unifiedDiffFromFileChanges(changes);
+    const parsed = parseUnifiedDiff(raw);
+    assert.deepEqual([parsed.fileCount,parsed.linesAdded,parsed.linesDeleted],[2,2,2]);
+    assert.deepEqual(parsed.files.map(f=>f.path),changes.map(c=>c.path));
+    for (const file of parsed.files) {
+      const [pair] = splitDiffHunk(file.hunks[0]);
+      assert.equal(pair.left.text,"-- old");
+      assert.equal(pair.right.text,"++ new"+suffix);
+      writeFileSync(join(cwd,file.path),original);
+    }
+    const threadId = "test", turnId = suffix.length+"-"+lf.length;
+    const record = () => review.observeTurn(threadId,{id:turnId,items:[{type:"fileChange",changes}]});
+    for (const action of ["undo","reapply"]) {
+      record();
+      const payload = review.parse({threadId,turnId,action});
+      const result = await review.apply(payload,authorize);
+      assert.equal(result.ok,true);
+      for (const {path} of changes) assert.equal(readFileSync(join(cwd,path),"utf8"),action==="undo"?"-- old\n":original);
+    }
+  }
 });
 
 const home = join(tmpdir(),"codex-fixture");

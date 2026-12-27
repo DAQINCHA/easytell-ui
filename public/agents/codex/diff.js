@@ -21,17 +21,22 @@ export function parseUnifiedDiff(diff = "") {
       files.push(file);
     }
     if (!file) continue;
-    if (raw.startsWith("--- ")) { file.oldPath = cleanDiffPath(raw.slice(4)); continue; }
-    if (raw.startsWith("+++ ")) { file.path = cleanDiffPath(raw.slice(4)); continue; }
+    // Inside a hunk, "--- text" and "+++ text" are regular changed lines.
+    if (!hunk && raw.startsWith("--- ")) { file.oldPath = cleanDiffPath(raw.slice(4)); continue; }
+    if (!hunk && raw.startsWith("+++ ")) {
+      const path = cleanDiffPath(raw.slice(4));
+      file.path = path === "/dev/null" && file.oldPath ? file.oldPath : path;
+      continue;
+    }
     if (raw.startsWith("@@")) {
       hunk = { header: raw, lines: [] };
       file.hunks.push(hunk);
       continue;
     }
-    if (!hunk) continue;
+    if (!hunk || !raw) continue;
     let type = "context";
-    if (raw.startsWith("+") && !raw.startsWith("+++")) { type = "add"; file.linesAdded++; linesAdded++; }
-    else if (raw.startsWith("-") && !raw.startsWith("---")) { type = "delete"; file.linesDeleted++; linesDeleted++; }
+    if (raw.startsWith("+")) { type = "add"; file.linesAdded++; linesAdded++; }
+    else if (raw.startsWith("-")) { type = "delete"; file.linesDeleted++; linesDeleted++; }
     else if (raw.startsWith("\\ No newline")) type = "meta";
     hunk.lines.push({ type, text: raw.slice(type === "add" || type === "delete" || type === "context" ? 1 : 0) });
   }
@@ -46,8 +51,10 @@ export function unifiedDiffFromFileChanges(changes = []) {
   const sections = [];
   for (const change of changes) {
     const path = String(change?.path || change?.filePath || "");
-    const diff = String(change?.diff || change?.unified_diff || "").trimEnd();
-    if (!path || !diff || /[\r\n]/.test(path)) continue;
+    const raw = String(change?.diff || change?.unified_diff || "");
+    if (!path || !raw.trim() || /[\r\n]/.test(path)) continue;
+    // git apply requires a final LF. Spaces at the end of a changed line are data.
+    const diff = raw.endsWith("\n") ? raw : raw + "\n";
     if (/^diff --git /m.test(diff)) {
       sections.push(diff);
       continue;
@@ -55,12 +62,24 @@ export function unifiedDiffFromFileChanges(changes = []) {
     const kind = fileChangeKind(change);
     const oldPath = kind === "add" ? "/dev/null" : `a/${path}`;
     const newPath = kind === "delete" ? "/dev/null" : `b/${path}`;
-    const metadata = /^--- /m.test(diff) && /^\+\+\+ /m.test(diff)
+    const metadata = /^--- [^\n]*\n\+\+\+ /m.test(diff.split(/^@@/m, 1)[0])
       ? diff
       : `--- ${oldPath}\n+++ ${newPath}\n${diff}`;
     sections.push(`diff --git a/${path} b/${path}\n${metadata}`);
   }
-  return sections.join("\n");
+  return sections.join("");
+}
+
+// Duplicate events must preserve the action and any pending operation.
+// A complete turn takes precedence over a later partial file-change snapshot.
+export function reviewVersion(previous, diff, source) {
+  if (previous?.source === "native" && source !== "native") return previous;
+  if (!diff) return null;
+  if (previous?.diff === diff) {
+    previous.source = source;
+    return previous;
+  }
+  return {diff, source, action:"undo"};
 }
 
 export function createReviewPreferences(value = {}) {
