@@ -80,6 +80,31 @@ test("按任意字节切分的增量日志与完整行重放等价，未完成�
   }
 });
 
+test("同一毫秒的无编号回复和思考摘要逐条保留，换时间重放、截尾和追加得到相同编号", t => {
+  t.mock.timers.enable({apis:["Date"],now:100});
+  const file = logFile(t);
+  const prefix = start("old")+reply("old","x".repeat(160000))+end("old")+count(10)+start("current");
+  for (const id of [undefined,null,""]) {
+    const store = new LiveSessionStore();
+    writeFileSync(file,prefix);
+    let history = prefix;
+    for (let n=1;n<=8;n++) {
+      const chunk = reply(id,"同一段文字")+line({id,type:"reasoning",summary:[{text:"摘要"+n}]},"response_item")+
+        reply("fixed","改写"+n);
+      history += chunk;
+      appendFileSync(file,chunk);
+      const snapshot = store.read(file);
+      const {items} = snapshot.turn;
+      assert.equal(new Set(items.map(item=>item.id)).size,2*n+1);
+      assert.equal(items.filter(item=>item.text==="同一段文字").length,n);
+      assert.equal(items.find(item=>item.id==="fixed").text,"改写"+n);
+      t.mock.timers.tick(1000);
+      assert.deepEqual(snapshot,visible(history));
+      assert.deepEqual(snapshot,new LiveSessionStore().read(file));
+    }
+  }
+});
+
 test("同一路径的会话文件更换后只读新文件，不沿用旧的字节位置", t => {
   const file = logFile(t);
   const store = new LiveSessionStore();
